@@ -1,0 +1,47 @@
+name: Deploy NP
+
+on:
+  push:
+    branches: [np]
+  workflow_dispatch:
+    inputs:
+      artifact_tag:
+        description: "Versioned artifact (image/release tag) to deploy to NP"
+        required: true
+        type: string
+
+# Least privilege until real deployment wiring exists.
+permissions:
+  contents: read
+
+# Serialize NP deployments and rollbacks; never cancel an in-flight one.
+concurrency:
+  group: deploy-np
+  cancel-in-progress: false
+
+jobs:
+  deploy-np:
+    runs-on: ubuntu-latest
+    environment: np
+    env:
+      ARTIFACT_TAG: ${{ github.event.inputs.artifact_tag }}
+    steps:
+      - name: Deployment context
+        run: |
+          echo "NP deployment (stub) - trigger: ${GITHUB_EVENT_NAME}, ref: ${GITHUB_REF_NAME}"
+          echo "artifact: ${ARTIFACT_TAG:-<build from push>}"
+
+      - name: CI validation gate
+        run: echo "TODO(M2+): gate on the CI workflow result for the exact commit being deployed."
+
+      - name: Build versioned Docker image
+        run: echo "TODO(M2+): build and push an immutable, versioned image to the registry."
+
+      - name: Deploy to NP host
+        run: echo "TODO(M7-prep): deploy over SSH to the NP VPS. Blocked until the personal VPS is provisioned and the owner authorizes deployment wiring."
+
+      - name: Health checks and integration tests
+        run: echo "TODO(M7-prep): run NP health checks and integration tests; fail the deployment on red."
+
+      - name: Mode guard
+        run: echo "NP runs BACKTEST and PAPER modes only. Real-money execution is prohibited in NP."

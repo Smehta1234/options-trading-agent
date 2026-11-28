@@ -1,0 +1,57 @@
+name: Rollback
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment"
+        required: true
+        type: choice
+        options: [np, prod]
+      release_tag:
+        description: "Previously approved immutable release to restore"
+        required: true
+        type: string
+      confirm:
+        description: "Type CONFIRM-ROLLBACK to proceed"
+        required: true
+        type: string
+
+# Least privilege until real deployment wiring exists.
+permissions:
+  contents: read
+
+# A rollback serializes with deployments of the SAME environment (shared group
+# with deploy-np / deploy-prod), so it can never race an in-flight deployment.
+concurrency:
+  group: deploy-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  rollback:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    env:
+      TARGET_ENV: ${{ inputs.environment }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - name: Verify confirmation
+        run: |
+          if [ "${CONFIRM}" != "CONFIRM-ROLLBACK" ]; then
+            echo "::error::Rollback requires explicit confirmation."
+            exit 1
+          fi
+          echo "Rollback confirmed for environment: ${TARGET_ENV}"
+
+      - name: Restore previous immutable artifact
+        run: echo "TODO(M7-prep): restore release ${RELEASE_TAG} to ${TARGET_ENV} from the artifact store."
+
+      - name: Restore compatible model and configuration versions
+        run: echo "TODO(M6+): pin and restore the model and configuration versions associated with ${RELEASE_TAG}."
+
+      - name: Health validation
+        run: echo "TODO(M7-prep): run health checks against the restored release; fail loudly on red."
+
+      - name: Record rollback history
+        run: echo "TODO(M7-prep): append a rollback record (who, when, from, to, reason) to the audit history."

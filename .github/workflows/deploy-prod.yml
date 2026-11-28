@@ -1,0 +1,53 @@
+name: Deploy PROD
+
+on:
+  workflow_dispatch:
+    inputs:
+      artifact_tag:
+        description: "Previously validated immutable artifact to deploy to PROD"
+        required: true
+        type: string
+      authorization:
+        description: "Owner authorization: type AUTHORIZE-PROD-DEPLOY"
+        required: true
+        type: string
+
+# Least privilege until real deployment wiring exists.
+permissions:
+  contents: read
+
+# Serialize PROD deployments and rollbacks; never cancel an in-flight one.
+concurrency:
+  group: deploy-prod
+  cancel-in-progress: false
+
+jobs:
+  deploy-prod:
+    runs-on: ubuntu-latest
+    environment: prod
+    env:
+      ARTIFACT_TAG: ${{ github.event.inputs.artifact_tag }}
+      AUTHORIZATION: ${{ github.event.inputs.authorization }}
+    steps:
+      - name: Verify explicit owner authorization
+        run: |
+          if [ "${AUTHORIZATION}" != "AUTHORIZE-PROD-DEPLOY" ]; then
+            echo "::error::PROD deployment requires explicit owner authorization."
+            exit 1
+          fi
+          echo "Explicit authorization present (manual dispatch by owner)."
+
+      - name: Deployment context
+        run: echo "PROD deployment (stub) - artifact: ${ARTIFACT_TAG}"
+
+      - name: Artifact validation
+        run: echo "TODO(M7-prep): verify the artifact tag exists, is immutable, and passed CI plus NP soak."
+
+      - name: Deploy to PROD host
+        run: echo "TODO(M7-prep): deploy over SSH to the PROD VPS. Blocked until infrastructure is authorized."
+
+      - name: Health checks and portfolio reconciliation
+        run: echo "TODO(M7-prep): run PROD health checks; where applicable, reconcile portfolio state before reporting ready."
+
+      - name: Live trading guard
+        run: echo "Deploying PROD never activates live trading. LIVE mode stays disabled in Phase 1 and requires a separate owner-created config."
