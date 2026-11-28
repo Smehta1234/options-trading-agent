@@ -1,0 +1,12 @@
+# Repository-owned uv configuration for isolated dependency operations (A-28).
+#
+# Used ONLY via scripts/uv-isolated.sh (--config-file), which per uv's documented
+# semantics replaces ALL other uv configuration for that invocation: project
+# [tool.uv] tables, user-level uv.toml and system-level uv.toml are not consulted.
+# The project manifest (dependencies) still comes from pyproject.toml.
+#
+# Single approved source: public PyPI. First-match resolution strategy (uv default)
+# limits resolution to this index - dependency-confusion protection.
+[[index]]
+url = "https://pypi.org/simple"
+default = true

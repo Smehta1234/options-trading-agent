@@ -4,8 +4,21 @@
 *.pem
 *.key
 build/
+compile_commands.json
 .venv/
 __pycache__/
+*.pyc
 .pytest_cache/
 .mypy_cache/
 .ruff_cache/
+.coverage
+coverage.xml
+htmlcov/
+dist/
+*.egg-info/
+.DS_Store
+.clangd/
+.cache/
+
+# Local-only historical record (deliberately untracked; see docs/KNOWN_ISSUES.md K-04/K-07)
+docs/reviews/2026-11-24-original-charter.md

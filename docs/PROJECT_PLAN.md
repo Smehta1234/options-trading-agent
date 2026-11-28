@@ -15,8 +15,8 @@ execution disabled throughout.
 
 | Milestone | Objective | Key deliverables | Exit gate | Depends on | PRs |
 |---|---|---|---|---|---|
-| M1 — Engineering Foundation | deterministic, testable, crash-aware base | build systems, domain value types, protobuf contracts, clock/event loop, journal+replay, config/manifest hashing, risk skeleton, watchdog, E2E demo | all tests+CI pass; deterministic replay proven | — | 11 |
-| M2 — Market Data | reliable pipeline: synthetic, historical, real-time | instrument master, provider abstractions, ingestion, validation/resequencing, streaming recovery, chain snapshots, bars/features, Parquet persistence, replay engine, approved real provider | synthetic + historical + approved real-time data with quality controls; escalate if options data is unavailable/unaffordable | M1; data decision | 11 |
+| M1 — Engineering Foundation | deterministic, testable, crash-aware base | build systems, domain value types, protobuf contracts, clock/event loop, journal+replay, config/manifest hashing, risk skeleton, watchdog, E2E demo | all tests+CI pass; deterministic replay proven | — | 9 |
+| M2 — Market Data | reliable pipeline: synthetic, historical, real-time | instrument master, provider abstractions, ingestion, validation/resequencing, streaming recovery, chain snapshots, bars/features, Parquet persistence, replay engine, approved real provider | synthetic + historical + approved real-time data with quality controls; escalate if options data is unavailable/unaffordable | M1; data decision | 10 |
 | M3 — Quantitative Engine & Backtesting | mathematical correctness + honest baselines | pricing/Greeks/IV with quality tags, stat features, regime/liquidity, strategy interface + baselines, simulated fills, verified costs, portfolio accounting, event-driven backtester, metrics, research validation | reproducible backtests with realistic costs; negative results acceptable | M2; fee verification | 12 |
 | M4 — Risk & Execution | independent safety + robust order management | risk framework, capital reservation, defined-risk exposure, loss limits + ladder, order state machine, idempotency, multi-leg, WAL journal, reconciliation, intraday sessions, watchdog/kill, failure injection | full simulated lifecycle with independent risk enforcement and validated recovery | M3 | 12 |
 | M5 — Intelligence & Reward | real-world information + reward maximization | news providers, normalization, LLM extraction, prompt-injection resistance, decision agent, acked messaging, canonical reward engine, penalties/task scores, credit assignment, golden equivalence | agent consumes intelligence, produces constrained decisions, earns auditable reward points | M4; news + LLM decisions | 13 |
@@ -25,6 +25,13 @@ execution disabled throughout.
 
 Dependency chain: M1 → M2 → M3 → M4 → M5 → M6 → M7, with owner-decision gates
 (data, fees, news, LLM, VPS) documented in [DECISIONS.md](DECISIONS.md).
+
+> **PR counts are current estimates.** M1 shows 9 PRs after the owner-approved
+> one-time combination of M1.T1.S2+S3+S4 (decision A-24); M2 shows 10 implementation
+> PRs (the M2.T1.S2a data-feasibility item is a decision work item, not a PR). The
+> historical amendment that produced 78 work items is recorded in DECISIONS.md
+> (A-23). Totals exclude governance, release and bug-fix PRs. Canonical mapping:
+> [TASK_BACKLOG.md](TASK_BACKLOG.md).
 
 ## Deferred real-money deployment requirements
 

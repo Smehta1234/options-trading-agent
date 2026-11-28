@@ -25,12 +25,19 @@ never committed, never referenced by path in docs or issues.
 
 ## Engineering standards
 
-- C++20, CMake, warnings-as-errors, sanitizers in CI; tests alongside code; numerical
-  results verified against independent references; fixed-point money arithmetic (no
-  float accounting); no wall-clock reads outside the clock module (deterministic core).
-- Python: uv-managed, ruff + mypy strict, pytest; no unnecessary dependencies.
-- Every PR: run local build/tests/linters and report **actual** results — never claim
-  tests passed that were not executed.
+- C++20, CMake presets (`debug`/`release`/`sanitize`/`tsan`), warnings-as-errors on
+  first-party targets only, sanitizers in CI; tests alongside code; numerical results
+  verified against independent references; fixed-point money arithmetic (no float
+  accounting); no wall-clock reads outside the clock module (deterministic core).
+- Python: uv-managed (public PyPI only — pinned in `pyproject.toml`; never employer
+  infrastructure), ruff + ruff format + mypy strict, pytest; no unnecessary runtime
+  dependencies.
+- Canonical build/test/lint/security commands live in `docs/DEVELOPMENT.md` — run them
+  and report **actual** results in every PR; never claim tests passed that were not
+  executed. Verify checks also fail on deliberately invalid input when introducing a
+  new gate.
+- Commit identity: a repo-local GitHub noreply address is configured for this checkout;
+  do not change it or introduce personal contact details into commits.
 
 ## Financial safety invariants (non-negotiable)
 

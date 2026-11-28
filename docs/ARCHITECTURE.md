@@ -76,6 +76,11 @@ Phase 1 (live broker authority deferred to a pre-LIVE review). Trade-off note: a
 shell/launchd implementation would be even lighter, but the C++ binary keeps the logic
 portable and testable; the approved decision stands.
 
+**Process boundary:** the watchdog runs as a separate OS process from M1.T4.S2 onward
+(heartbeat file/socket protocol defined then). General agent messaging over ZeroMQ —
+including any intel↔engine channels — remains deferred to M5; the watchdog's health
+protocol deliberately does not depend on it.
+
 A Python fast-path simulator may mirror engine semantics for RL training throughput;
 the golden-vector equivalence suite must prove mirror == engine before training results
 are trusted (decision D-P03).
@@ -97,7 +102,11 @@ recomputation are all projections of it. Order intents are journaled before exte
 submission (future adapters); no exactly-once external execution is claimed.
 In-memory buffers are **volatile** — events not yet durably written may be lost in a
 crash; sequence-number gap detection plus broker reconciliation close the gap, and new
-exposure stays blocked until authoritative state is re-established.
+exposure stays blocked until authoritative state is re-established. Gap detection has
+a known limit: it cannot detect every lost, uncommitted *tail* event (an event the
+writer never fully flushed leaves no gap for successors to expose). The M1.T3.S2
+journal implementation therefore defines explicit durable write boundaries, checkpoint
+semantics and incomplete-write detection rather than relying on gaps alone.
 
 ## 6. Quantitative engine
 

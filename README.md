@@ -35,6 +35,21 @@ Feature branches from `np` → PR → CI + review (ChatGPT + owner) → squash-m
 canonical tracker: [docs/TASK_BACKLOG.md](docs/TASK_BACKLOG.md). Rules for AI
 implementers: [CLAUDE.md](CLAUDE.md).
 
+## Build & test (quickstart)
+
+```bash
+# C++ (presets: debug, release, sanitize, tsan)
+cmake --preset release && cmake --build --preset release && ctest --preset release
+
+# Python (uv 0.11.28 verified; Python 3.12) — isolated dependency operations
+bash scripts/uv-isolated.sh sync --locked
+bash scripts/uv-isolated.sh run pytest --cov
+bash scripts/uv-isolated.sh run ruff check .
+bash scripts/uv-isolated.sh run mypy intel research learning tests/py scripts
+```
+
+Full command reference: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
+
 ## Documentation map
 
 | Document | Owns |

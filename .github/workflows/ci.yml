@@ -9,6 +9,7 @@ permissions:
 jobs:
   governance:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -28,3 +29,158 @@ jobs:
         run: |
           test "$HEAD_BRANCH" = np
           test "$SAME_REPO" = true
+
+  cpp-build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Configure (Release)
+        run: cmake --preset release
+      - name: Build (Release)
+        run: cmake --build --preset release --parallel
+      - name: Guard against empty test suite
+        run: |
+          N=$(ctest --preset release -N | grep -cE '^ *Test #')
+          echo "discovered tests: $N"
+          test "$N" -ge 1
+      - name: Test (Release)
+        run: ctest --preset release --output-on-failure
+
+  cpp-sanitizers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      # Ubuntu 24.04 runners: default ASLR entropy breaks AddressSanitizer mappings.
+      - name: Tune ASLR for AddressSanitizer
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - name: Build and test (ASan + UBSan)
+        run: |
+          cmake --preset sanitize
+          cmake --build --preset sanitize --parallel
+          N=$(ctest --preset sanitize -N | grep -cE '^ *Test #'); test "$N" -ge 1
+          ctest --preset sanitize --output-on-failure
+      - name: Build and test (TSan)
+        run: |
+          cmake --preset tsan
+          cmake --build --preset tsan --parallel
+          N=$(ctest --preset tsan -N | grep -cE '^ *Test #'); test "$N" -ge 1
+          ctest --preset tsan --output-on-failure
+
+  python-quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install uv (pinned)
+        run: pipx install uv==0.11.28
+      - name: Dependency isolation check
+        run: |
+          git ls-files '*.sh' | while read -r f; do shellcheck "$f"; done
+          bash scripts/check_python_env.sh
+      - name: Sync locked dependencies (isolated)
+        run: bash scripts/uv-isolated.sh sync --locked
+      - name: Ruff lint
+        run: bash scripts/uv-isolated.sh run ruff check .
+      - name: Ruff format check
+        run: bash scripts/uv-isolated.sh run ruff format --check .
+      - name: mypy (strict)
+        run: bash scripts/uv-isolated.sh run mypy intel research learning tests/py scripts
+
+  python-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install uv (pinned)
+        run: pipx install uv==0.11.28
+      - name: Sync locked dependencies (isolated)
+        run: bash scripts/uv-isolated.sh sync --locked
+      - name: pytest with coverage
+        run: bash scripts/uv-isolated.sh run pytest --cov --cov-report=term-missing
+
+  integration-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Build C++ (Release)
+        run: |
+          cmake --preset release
+          cmake --build --preset release --parallel
+      - name: Install uv (pinned)
+        run: pipx install uv==0.11.28
+      - name: Sync locked dependencies (isolated)
+        run: bash scripts/uv-isolated.sh sync --locked
+      # Mandatory context: a missing engine binary FAILS here (no skip), and the
+      # suite validates C++/Python version consistency.
+      - name: Cross-language smoke + version consistency
+        env:
+          AGOTA_REQUIRE_ENGINE_SMOKE: "1"
+        run: bash scripts/uv-isolated.sh run pytest -v
+
+  workflow-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      # Pinned binary, checksum verified against the official actionlint checksums.txt.
+      - name: actionlint (pinned v1.7.12)
+        run: |
+          curl -sSfL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o /tmp/actionlint.tgz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tgz" | sha256sum -c -
+          tar -xzf /tmp/actionlint.tgz -C /tmp actionlint
+          /tmp/actionlint -color
+      - name: shellcheck (portable; tracked shell scripts)
+        run: git ls-files '*.sh' | while read -r f; do shellcheck "$f"; done
+
+  security-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+          # Full history needed for commit-range scans.
+          fetch-depth: 0
+      # Pinned binary, checksum computed from the official release tarball.
+      # Output is always redacted; findings are never suppressed. Historical
+      # findings are reported separately (docs/KNOWN_ISSUES.md), not hidden here.
+      - name: Install gitleaks (pinned v8.30.1)
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o /tmp/gitleaks.tgz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+      - name: Scan current tree
+        run: /tmp/gitleaks dir . --redact --no-banner
+      - name: Scan PR commit range
+        if: github.event_name == 'pull_request'
+        run: |
+          BASE=$(git merge-base "${{ github.event.pull_request.base.sha }}" HEAD)
+          echo "scanning commits: $BASE..${{ github.sha }}"
+          /tmp/gitleaks git . --log-opts="$BASE..${{ github.sha }}" --redact --no-banner
+      - name: Scan pushed commit range
+        if: github.event_name == 'push'
+        run: |
+          BEFORE="${{ github.event.before }}"
+          AFTER="${{ github.sha }}"
+          if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BEFORE" 2>/dev/null; then
+            echo "scanning pushed range: $BEFORE..$AFTER"
+            /tmp/gitleaks git . --log-opts="$BEFORE..$AFTER" --redact --no-banner
+          else
+            echo "push range unavailable (new branch or rewritten history); scanning full history (fail-closed)"
+            /tmp/gitleaks git . --log-opts="--all" --redact --no-banner
+          fi
