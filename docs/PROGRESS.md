@@ -35,8 +35,8 @@
   (parent issue #6; owner-approved single-PR exception, A-24): C++20 CMake presets +
   GoogleTest v1.17.0 + sanitizer profiles; uv/Python 3.12 + pytest/ruff/mypy-strict;
   CI extension (build, sanitizers, quality, tests, actionlint, shellcheck, gitleaks).
-- Public-PyPI pin added project-locally after discovering the machine-level uv config
-  routes to employer artifactory (A-28; token rotation recommended to owner).
+- Dependency index isolation enforced project-locally (A-28); verification via
+  `scripts/check_python_env.sh`.
 - Commit identity switched to repo-local GitHub noreply (A-26).
 
 ## Blockers (owner decisions — none block M1.T1)

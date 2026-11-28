@@ -41,8 +41,8 @@ implementers: [CLAUDE.md](CLAUDE.md).
 # C++ (presets: debug, release, sanitize, tsan)
 cmake --preset release && cmake --build --preset release && ctest --preset release
 
-# Python (uv-managed, Python 3.12)
-uv sync && uv run pytest --cov && uv run ruff check . && uv run mypy intel research learning tests/py
+# Python (uv 0.11.28 verified; Python 3.12)
+uv sync --locked && uv run pytest --cov && uv run ruff check . && uv run mypy intel research learning tests/py
 ```
 
 Full command reference: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).

@@ -4,6 +4,9 @@ Offline only. Reuses production execution and accounting components for final
 numbers; never contains a second implementation of financial semantics.
 """
 
+from importlib.metadata import version
+
 __all__ = ["__version__"]
 
-__version__ = "0.1.0"
+# Single version source: project.version in pyproject.toml.
+__version__ = version("agota")

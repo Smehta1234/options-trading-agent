@@ -3,7 +3,10 @@ add_library(engine_core STATIC
   core/src/version.cpp
 )
 target_compile_features(engine_core PUBLIC cxx_std_20)
-target_include_directories(engine_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR}/core/include)
+target_include_directories(engine_core PUBLIC
+  ${CMAKE_CURRENT_SOURCE_DIR}/core/include
+  ${CMAKE_BINARY_DIR}/generated
+)
 target_link_libraries(engine_core PUBLIC engine_warnings engine_sanitizers)
 
 add_executable(engine_app

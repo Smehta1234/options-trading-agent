@@ -1,6 +1,15 @@
-"""Foundation tests: package boundaries, imports and version consistency."""
+"""Foundation tests: package boundaries, version consistency, C++/Python smoke.
 
+Version policy (single source per language, cross-checked):
+- Python: project.version in pyproject.toml (packages read it via importlib.metadata).
+- C++: project(VERSION) in the root CMakeLists.txt (generates the C++ header).
+The consistency test ensures both stay in lock-step.
+"""
+
+import os
+import re
 import subprocess
+import tomllib
 from pathlib import Path
 
 import intel
@@ -10,10 +19,25 @@ import research
 ROOT = Path(__file__).resolve().parents[2]
 
 
-def test_packages_import() -> None:
-    assert intel.__version__ == "0.1.0"
-    assert research.__version__ == "0.1.0"
-    assert learning.__version__ == "0.1.0"
+def _pyproject_version() -> str:
+    with (ROOT / "pyproject.toml").open("rb") as f:
+        data = tomllib.load(f)
+    version: str = data["project"]["version"]
+    return version
+
+
+def _cmake_project_version() -> str:
+    text = (ROOT / "CMakeLists.txt").read_text()
+    match = re.search(r"project\(agota\s+VERSION\s+(\d+\.\d+\.\d+)", text)
+    assert match is not None, "project(agota VERSION ...) not found in CMakeLists.txt"
+    return match.group(1)
+
+
+def test_packages_report_project_version() -> None:
+    expected = _pyproject_version()
+    assert intel.__version__ == expected
+    assert research.__version__ == expected
+    assert learning.__version__ == expected
 
 
 def test_package_docstrings_declare_boundaries() -> None:
@@ -24,20 +48,24 @@ def test_package_docstrings_declare_boundaries() -> None:
 
 
 def test_python_and_cpp_versions_stay_in_sync() -> None:
-    """Python package version must match the C++ engine version (single release line)."""
-    header = ROOT / "engine" / "core" / "include" / "engine_core" / "version.hpp"
-    text = header.read_text()
-    assert "kVersionMajor = 0" in text
-    assert "kVersionMinor = 1" in text
-    assert "kVersionPatch = 0" in text
-    assert intel.__version__ == "0.1.0"
+    assert _pyproject_version() == _cmake_project_version()
 
 
-def test_engine_app_smoke_if_built() -> None:
-    """Smoke the C++ demo binary when a local build exists (skipped otherwise)."""
-    binary = ROOT / "build" / "release" / "engine" / "engine_app"
+def test_engine_app_smoke() -> None:
+    """Cross-language smoke: Python invokes the compiled engine and checks its version.
+
+    Set AGOTA_REQUIRE_ENGINE_SMOKE=1 (CI integration job) to turn a missing binary
+    into a hard failure; local Python-only development skips instead.
+    """
+    binary = Path(os.environ.get("AGOTA_ENGINE_BIN", ROOT / "build/release/engine/engine_app"))
+    require = os.environ.get("AGOTA_REQUIRE_ENGINE_SMOKE") == "1"
     if not binary.exists():
-        __import__("pytest").skip("engine_app not built; run cmake presets first")
+        if require:
+            __import__("pytest").fail(
+                f"AGOTA_REQUIRE_ENGINE_SMOKE=1 but engine binary not found at {binary}; "
+                "build it with: cmake --preset release && cmake --build --preset release"
+            )
+        __import__("pytest").skip(f"engine binary not found at {binary}")
     result = subprocess.run(  # noqa: S603 - fixed binary path, no user input
         [str(binary)],
         capture_output=True,
@@ -46,4 +74,4 @@ def test_engine_app_smoke_if_built() -> None:
         check=False,
     )
     assert result.returncode == 0
-    assert "agota engine 0.1.0" in result.stdout
+    assert f"agota engine {_pyproject_version()}" in result.stdout

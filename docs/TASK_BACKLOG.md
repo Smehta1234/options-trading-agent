@@ -26,11 +26,13 @@ Named requirement added: margin approximation in M4.T1. **Total: 78 work items (
 
 ## Counting, ID stability and progress updates
 
-- **78 work items = 75 implementation PRs + 1 decision work item**: M2.T1.S2a (data
-  feasibility) is an assessment recorded as a decision issue + doc update, explicitly
-  not an implementation PR. The count reflects the owner-approved one-time exception
-  combining M1.T1.S2+S3+S4 into a single PR (decision A-24); from M1.T2.S1 the
-  one-subtask-per-PR rule resumes.
+- **78 work items map to 75 planned implementation PRs + 1 decision work item.** This
+  is a mapping, not additive arithmetic: the 78 items comprise 77
+  implementation-oriented subtasks plus 1 decision work item (M2.T1.S2a, a
+  data-feasibility assessment — a decision issue + doc update, never an
+  implementation PR). The owner-approved combination of M1.T1.S2+S3+S4 into one PR
+  (decision A-24) maps those 3 subtasks to 1 PR, taking implementation PRs from 77
+  to 75. Governance, release and bug-fix PRs are excluded from all counts.
 - **Subtask IDs are stable.** Mapping from the original proposed backlog:
   M1.T4.S1 → S1a + S1b; M2.T1.S2 → S2a + S2b; M5.T3.S4 → S4a + S4b; original
   M6.T1.S1+S2 combined into M6.T1.S1; original M6.T1.S3 → M6.T1.S2; original

@@ -19,6 +19,13 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(CompilerWarnings)
 include(Sanitizers)
 
+# Single version source: project(VERSION) generates the C++ version header.
+configure_file(
+  "${CMAKE_CURRENT_SOURCE_DIR}/engine/core/include/engine_core/version.hpp.in"
+  "${CMAKE_BINARY_DIR}/generated/engine_core/version.hpp"
+  @ONLY
+)
+
 option(AGOTA_BUILD_TESTS "Build tests" ON)
 option(AGOTA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors for first-party targets" ON)
 
@@ -28,7 +35,8 @@ if(AGOTA_BUILD_TESTS)
   FetchContent_Declare(
     googletest
     GIT_REPOSITORY https://github.com/google/googletest.git
-    GIT_TAG v1.17.0
+    # Immutable commit for release v1.17.0 (verified via git ls-remote).
+    GIT_TAG 52eb8108c5bdec04579160ae17225d66034bd723
   )
   # Do not impose first-party warning policies on third-party dependencies.
   set(gtest_force_shared_crt ON CACHE BOOL "" FORCE)

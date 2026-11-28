@@ -37,7 +37,7 @@
 | A-25 | 2026-11-28 | C++ test framework: GoogleTest v1.17.0 via CMake FetchContent (pinned); CTest discovery; warnings policy target-scoped, never applied to third-party deps | ecosystem standard, native CMake integration, reproducible pinned acquisition |
 | A-26 | 2026-11-28 | Repo-local commit identity: GitHub noreply address; no personal emails or machine-specific configuration in commits or docs | public-repo privacy (PR #5 review R3) |
 | A-27 | 2026-11-28 | CI: jobs `governance`, `cpp-build-test`, `cpp-sanitizers`, `python-quality`, `python-tests`, `workflow-validation`, `security-scan` (gitleaks pinned tree scan; actionlint/shellcheck; binaries checksum-pinned); rollout: land non-required → verify green on np → owner adds names to rulesets | least privilege; required checks must exist before being required |
-| A-28 | 2026-11-28 | Python dependencies resolve from public PyPI only, pinned project-locally in `pyproject.toml`; employer infrastructure never used for personal-project dependencies | boundary rule; deterministic CI/local parity |
+| A-28 | 2026-11-28 | Python dependencies resolve from public PyPI only, pinned project-locally in `pyproject.toml`; unrelated organizational infrastructure is never used for personal-project dependencies; isolation verified via `scripts/check_python_env.sh` | boundary rule; deterministic CI/local parity |
 
 ## Provisional (direction set, details pending verification)
 
