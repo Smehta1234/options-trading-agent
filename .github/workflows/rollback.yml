@@ -45,13 +45,17 @@ jobs:
           echo "Rollback confirmed for environment: ${TARGET_ENV}"
 
       - name: Restore previous immutable artifact
-        run: echo "TODO(M7-prep): restore release ${RELEASE_TAG} to ${TARGET_ENV} from the artifact store."
+        run: |
+          echo "TODO(M7-prep): restore release ${RELEASE_TAG} to ${TARGET_ENV} from the artifact store."
 
       - name: Restore compatible model and configuration versions
-        run: echo "TODO(M6+): pin and restore the model and configuration versions associated with ${RELEASE_TAG}."
+        run: |
+          echo "TODO(M6+): pin and restore the model and configuration versions associated with ${RELEASE_TAG}."
 
       - name: Health validation
-        run: echo "TODO(M7-prep): run health checks against the restored release; fail loudly on red."
+        run: |
+          echo "TODO(M7-prep): run health checks against the restored release; fail loudly on red."
 
       - name: Record rollback history
-        run: echo "TODO(M7-prep): append a rollback record (who, when, from, to, reason) to the audit history."
+        run: |
+          echo "TODO(M7-prep): append a rollback record (who, when, from, to, reason) to the audit history."

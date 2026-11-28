@@ -38,16 +38,21 @@ jobs:
           echo "Explicit authorization present (manual dispatch by owner)."
 
       - name: Deployment context
-        run: echo "PROD deployment (stub) - artifact: ${ARTIFACT_TAG}"
+        run: |
+          echo "PROD deployment (stub) - artifact: ${ARTIFACT_TAG}"
 
       - name: Artifact validation
-        run: echo "TODO(M7-prep): verify the artifact tag exists, is immutable, and passed CI plus NP soak."
+        run: |
+          echo "TODO(M7-prep): verify the artifact tag exists, is immutable, and passed CI plus NP soak."
 
       - name: Deploy to PROD host
-        run: echo "TODO(M7-prep): deploy over SSH to the PROD VPS. Blocked until infrastructure is authorized."
+        run: |
+          echo "TODO(M7-prep): deploy over SSH to the PROD VPS. Blocked until infrastructure is authorized."
 
       - name: Health checks and portfolio reconciliation
-        run: echo "TODO(M7-prep): run PROD health checks; where applicable, reconcile portfolio state before reporting ready."
+        run: |
+          echo "TODO(M7-prep): run PROD health checks; where applicable, reconcile portfolio state before reporting ready."
 
       - name: Live trading guard
-        run: echo "Deploying PROD never activates live trading. LIVE mode stays disabled in Phase 1 and requires a separate owner-created config."
+        run: |
+          echo "Deploying PROD never activates live trading. LIVE mode stays disabled in Phase 1 and requires a separate owner-created config."
