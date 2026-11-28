@@ -1,0 +1,60 @@
+name: "CD stub - rollback (no changes performed)"
+
+on:
+  workflow_dispatch:
+    inputs:
+      environment:
+        description: "Target environment (stub input)"
+        required: true
+        type: choice
+        options: [np, prod]
+      release_tag:
+        description: "Release a future rollback would restore (stub input)"
+        required: true
+        type: string
+      confirm:
+        description: "Type CONFIRM-DISPATCH to acknowledge this is a stub run (accident guard, not authorization)"
+        required: true
+        type: string
+
+# NON-DEPLOYING VALIDATION STUB (M0).
+# - No `environment:` is referenced, so NO deployment records are created.
+# - Nothing is restored, restarted or changed anywhere.
+# - Financial-state safety requirements for any FUTURE real rollback are
+#   documented in docs/CD_PROCESS.md (rollback section).
+permissions:
+  contents: read
+
+concurrency:
+  group: cd-stub-${{ inputs.environment }}
+  cancel-in-progress: false
+
+jobs:
+  validation-stub:
+    runs-on: ubuntu-latest
+    env:
+      TARGET_ENV: ${{ inputs.environment }}
+      RELEASE_TAG: ${{ inputs.release_tag }}
+      CONFIRM: ${{ inputs.confirm }}
+    steps:
+      - name: Accident guard (not authentication)
+        run: |
+          if [ "${CONFIRM}" != "CONFIRM-DISPATCH" ]; then
+            echo "::error::Type CONFIRM-DISPATCH to run this stub."
+            exit 1
+          fi
+          echo "Confirmation present. NOTE: accidental-run guard only - not authentication."
+
+      - name: State clearly that nothing changes
+        run: |
+          echo "Non-deploying validation stub for the future rollback pipeline."
+          echo "Would target environment: ${TARGET_ENV}, release: ${RELEASE_TAG}"
+          echo "No artifact, model, configuration or runtime state is touched."
+
+      - name: Financial-state safety reminder (future)
+        run: |
+          echo "TODO(M7-prep): a real rollback cannot reverse broker orders, financial"
+          echo "transactions or open positions. Before resuming new exposure after a"
+          echo "rollback: validate journal and schema compatibility, reconcile actual"
+          echo "orders and positions with the broker, verify model and configuration"
+          echo "compatibility, restore risk monitoring, and obtain authorization."
