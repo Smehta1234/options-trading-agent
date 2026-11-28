@@ -11,7 +11,9 @@ flowchart LR
     FEED["market feed (sim now, real later)"] --> MD["marketdata (C++)"]
     subgraph ENG["C++ trading engine - one process, single writer"]
         MD --> LOOP["deterministic event loop"]
-        LOOP --> STRAT["strategy modules"]
+        LOOP --> QUANT["quantitative engine"]
+        QUANT --> STRAT["strategy modules"]
+        QUANT --> RISK["risk engine"]
         STRAT --> PROP["proposals"]
         PROP --> RISK["risk engine"]
         RISK --> OMS["OMS + execution"]
@@ -39,6 +41,7 @@ becomes an order without passing the C++ risk engine.
 | `core` | event loop, injectable clocks (real/sim), config, append-only journal |
 | `marketdata` | feed parse, validation, dedup, resequencing, bars — ticks never blocked |
 | `strategy` | strategy interface, dependency registry, baseline strategies |
+| `quant` | pricing, Greeks, IV, volatility/regime statistics, cost models — with input-quality tagging |
 | `risk` | typed policies, capital reservation, fail-closed verdicts, kill-state hook |
 | `oms`/`execution` | order state machine, idempotency, broker adapters (sim → real) |
 | `portfolio` | positions (multi-leg), cash, P&L, margin conservatism, equity |
@@ -62,7 +65,16 @@ separate backtest code path for pricing or fills).
 | `intel/` | news ingestion, LLM structured extraction, feature fusion, proposal building — advisory only, async, never in the trade path |
 | `research/` | backtest analytics, metrics, experiment registry, leakage checks |
 | `learning/` | experience projection, Gymnasium environment, offline training, champion-challenger evaluation |
-| `watchdog/` | independent heartbeat supervision, kill state, alerting (no order authority in Phase 1) |
+
+### Independent watchdog (standalone)
+
+A **standalone minimal C++ binary plus scripts** (per the approved M0 architecture):
+a separate process with zero dependency on the engine or the Python runtime — it must
+keep working precisely when everything else is dead. Responsibilities: heartbeat
+supervision, persistent kill state, owner alerting. It holds **no order authority** in
+Phase 1 (live broker authority deferred to a pre-LIVE review). Trade-off note: a POSIX
+shell/launchd implementation would be even lighter, but the C++ binary keeps the logic
+portable and testable; the approved decision stands.
 
 A Python fast-path simulator may mirror engine semantics for RL training throughput;
 the golden-vector equivalence suite must prove mirror == engine before training results
@@ -83,6 +95,9 @@ partial-write detection and deterministic replay. It is the crash-consistency bo
 and the single durable authority: experiences, audits, backtests and reward
 recomputation are all projections of it. Order intents are journaled before external
 submission (future adapters); no exactly-once external execution is claimed.
+In-memory buffers are **volatile** — events not yet durably written may be lost in a
+crash; sequence-number gap detection plus broker reconciliation close the gap, and new
+exposure stays blocked until authoritative state is re-established.
 
 ## 6. Quantitative engine
 
@@ -122,10 +137,9 @@ systemd, no Kubernetes. Production deployment never activates live trading.
 ## 10. Failure boundaries
 
 Safety-critical behaviour is deterministic; AI outputs are advisory. Intel/LLM failure
-blocks only intel-dependent **entries** (exits always allowed). Journal failure blocks
-new entries globally. Broker/unknown-state failures block affected instruments and
-force reconciliation. Force-flat is an escalation ladder confirmed by reconciliation,
-never assumed. Full matrix: [FAILURE_HANDLING.md](FAILURE_HANDLING.md).
+blocks only intel-dependent **entries** (risk-reducing exits remain available where
+safely possible, subject to exit validation — see
+[FAILURE_HANDLING.md](FAILURE_HANDLING.md)).
 
 ## 11. Repository layout (logical)
 

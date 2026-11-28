@@ -1,9 +1,9 @@
 # CLAUDE.md — implementation rules for Claude sessions on this repo
 
-Personal project. Never use company accounts, credentials, code or internal URLs here.
-GitHub: personal account `Smehta1234` only (machine default is the company account —
-this repo routes credentials automatically via `~/.config/git/personal-gitconfig`; the
-commit identity is `Sanchit <sanchitm990@gmail.com>`).
+Personal project. Never use employer accounts, credentials, code or internal URLs here.
+GitHub: use only the owner's authorized personal development credentials. Keep
+authentication and local credential-routing configuration outside the repository —
+never committed, never referenced by path in docs or issues.
 
 ## Governance
 
@@ -38,7 +38,9 @@ commit identity is `Sanchit <sanchitm990@gmail.com>`).
 - Python/LLM proposes; C++ executes. The agent never modifies risk limits, reward
   configuration or its own objective.
 - Fail closed: stale/missing data, unknown order state, journal failure → no new
-  exposure. Exits are always permitted.
+  exposure. Risk-reducing exits remain available where safely possible and still pass
+  exit validation; when required state is unavailable, reconcile or escalate instead of
+  submitting blind orders. An exit must never create or increase exposure.
 - Never blind-retry an order after timeout — query, reconcile, then decide.
 - The event journal is the durable authority; reconcile with the broker before new
   exposure after any restart.

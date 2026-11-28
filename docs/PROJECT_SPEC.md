@@ -83,10 +83,15 @@ reward_points = scaling_factor * net_equity_change / fixed_reference_capital
                 - hard_limit_violation_penalty
 ```
 
-Financial rewards derive from authoritative portfolio equity changes after costs,
-exclude deposits/withdrawals, never double-count, and never reward unexecuted
-hypothetical profits. HOLD earns zero; safety is risk's job, not reward's. The reward
-function is versioned, owner-approved, and cannot be modified by the agent. Full design:
+Financial rewards are computed from **non-overlapping portfolio equity changes between
+deterministic decision checkpoints** (plus a terminal session checkpoint), after costs,
+excluding deposits/withdrawals; they never double-count and never reward unexecuted
+hypothetical profits. STAY_FLAT with unchanged equity earns zero; HOLD_POSITION
+inherits the position's actual equity consequences; an existing portfolio keeps gaining
+or losing value even when the latest proposal was rejected. Position-level P&L is
+analytics only, never added again to canonical rewards. Safety is risk's job, not
+reward's. The reward function is versioned, owner-approved, and cannot be modified by
+the agent. Full design:
 [REWARD_DESIGN.md](REWARD_DESIGN.md).
 
 ## 8. Experience-based learning

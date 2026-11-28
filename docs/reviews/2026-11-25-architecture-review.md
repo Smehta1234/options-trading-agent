@@ -1,5 +1,10 @@
 # Architecture Review — Conditional Approval
 
+> **Historical record (2026-11-25).** Preserved as review context. Where any statement
+> here conflicts with current documents, `docs/DECISIONS.md` and the authoritative
+> docs take precedence (e.g. reward semantics were corrected on 2026-11-28 — see
+> [REWARD_DESIGN.md](../REWARD_DESIGN.md)).
+
 Reviewer: ChatGPT, acting as principal system architect and technical decision-maker.
 Date: 2026-11-25. Status: conditionally approved; revised architecture delivered 2026-11-25,
 awaiting final approval before Milestone 1.

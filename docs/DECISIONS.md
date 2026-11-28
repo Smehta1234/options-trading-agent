@@ -19,7 +19,7 @@
 | A-07 | 2026-11-25 | Point-based reward: financial reward canonical in C++; three categories kept distinct | align learning with sustainable performance |
 | A-08 | 2026-11-25 | Reward formula: `scaling_factor * net_equity_change / fixed_reference_capital − drawdown − exposure − violation penalties`; deposits/withdrawals excluded | portfolio-aligned; avoids denominator hacking of per-trade ratios |
 | A-09 | 2026-11-25 | Task-quality terms start at weight 0; weight > 0 requires out-of-sample evidence | anti-Goodhart |
-| A-10 | 2026-11-25 | HOLD/STAY_FLAT earn 0 points; rejected proposals earn 0 financial points (+ violation penalty only for attempted hard-limit breaches) | no overtrading pressure; do not reward imaginary profits |
+| A-10 | 2026-11-25 (rev. 2026-11-28) | STAY_FLAT with unchanged equity earns zero financial reward; HOLD_POSITION receives actual portfolio equity consequences at the next deterministic checkpoint; rejected proposals earn no fabricated financial P&L (violation penalty may still apply); hypothetical missed profits are never penalized | aligns learning with portfolio reality; no overtrading pressure |
 | A-11 | 2026-11-25 | Greeks carry IV-source confidence tags; consumers degrade conservatively on stale/thin surfaces | noisy Greeks are worse than none |
 | A-12 | 2026-11-25 | Offline reward recomputation in Python from journal events; golden test vectors prove C++/Python equivalence | research iteration without recompiles; tamper-evident |
 | A-13 | 2026-11-25 | Experience store = rebuildable DuckDB/Parquet projection of the journal | one durable authority; deterministic rebuilds |
@@ -32,7 +32,7 @@
 | A-20 | 2026-11-28 | Immutable artifact digests (commit SHA + CI + app/model/config versions) required for any future deploy/rollback | tags are mutable |
 | A-21 | 2026-11-28 | Rollback cannot reverse broker state; five financial-state preconditions before resuming exposure | financial safety |
 | A-22 | 2026-11-28 | Release promotion np→main uses merge commits; feature PRs use squash | preserve branch ancestry |
-| A-23 | 2026-11-28 | Backlog amended from 76 to 78 PRs: M1.T4.S1 and M2.T1.S2 and M5.T3.S4 split; M6.T1 combine; M7.T2.S2 descoped to report generator | review findings; honest PR sizing |
+| A-23 | 2026-11-28 | Backlog amended from 76 to 78 work items (77 implementation PRs + 1 decision work item): M1.T4.S1, M2.T1.S2 and M5.T3.S4 split; M6.T1 combine; M7.T2.S2 descoped to report generator | review findings; honest PR sizing |
 
 ## Provisional (direction set, details pending verification)
 

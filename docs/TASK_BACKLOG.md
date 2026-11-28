@@ -22,7 +22,23 @@ skeleton; **M2.T1.S2** → S2a data-feasibility decision (decision issue, not co
 S2b provider interfaces/synthetic; **M5.T3.S4** → S4a canonical C++ reward engine +
 S4b Python recomputation/golden equivalence. Combined: **M6.T1.S1+S2** → one
 projection/store PR. Descoped: **M7.T2.S2** dashboard → operational report generator.
-Named requirement added: margin approximation in M4.T1. **Total: 78 planned PRs.**
+Named requirement added: margin approximation in M4.T1. **Total: 78 work items (77 implementation PRs + 1 decision work item).**
+
+## Counting, ID stability and progress updates
+
+- **78 work items = 77 implementation PRs + 1 decision work item**: M2.T1.S2a (data
+  feasibility) is an assessment recorded as a decision issue + doc update, explicitly
+  not an implementation PR.
+- **Subtask IDs are stable.** Mapping from the original proposed backlog:
+  M1.T4.S1 → S1a + S1b; M2.T1.S2 → S2a + S2b; M5.T3.S4 → S4a + S4b; original
+  M6.T1.S1+S2 combined into M6.T1.S1; original M6.T1.S3 → M6.T1.S2; original
+  M6.T2.S2 (training pipeline) and M6.T2.S3 (algorithm selection) swapped so the
+  pipeline precedes selection.
+- **Post-merge progress updates:** GitHub CI validates `np` automatically on every
+  merge — no direct pushes to protected branches, ever. Tracker status transitions
+  to `MERGED` / `COMPLETED` are recorded inside the next subtask's PR (each PR
+  updates the rows it affects), so the canonical table only ever advances through
+  reviewed PRs.
 
 ---
 
@@ -139,7 +155,7 @@ emergency risk management.
 | M5.T2.S3 | Agent messaging & dependency handling (ZeroMQ acked channel, correlation/sequence/expiry, failure behaviour) | T2.S2 | 700–1,000 | PLANNED |
 | M5.T3.S1 | Financial reward model (canonical C++, A-08 formula, single-count, testable) | T2.S3 | 600–900 | PLANNED |
 | M5.T3.S2 | Risk penalties & task-quality scoring (separate until validated, anti-Goodhart) | T3.S1 | 500–800 | PLANNED |
-| M5.T3.S3 | Reward timing & credit assignment (intervals, lifecycles, HOLD=0, partial fills, session checkpoints) | T3.S2 | 600–900 | PLANNED |
+| M5.T3.S3 | Reward timing & credit assignment (checkpoint-based portfolio-scoped reward, STAY_FLAT/HOLD_POSITION semantics, lifecycle analytics separation, partial fills, terminal session checkpoints) | T3.S2 | 600–900 | PLANNED |
 | M5.T3.S4a | Reward persistence + canonical engine wiring (versioned events, config hashes, input references) | T3.S3 | 600–900 | PLANNED |
 | M5.T3.S4b | Python offline recomputation + golden test vectors (experimental separation) | T3.S4a | 500–800 | PLANNED |
 | M5.T4.S1 | End-to-end intelligence evaluation (baseline vs news-enhanced, decision-to-outcome tracing) | T3.S4b | 500–800 | PLANNED |
