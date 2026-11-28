@@ -1,4 +1,4 @@
-name: Deploy NP
+name: "CD stub - NP (non-deploying validation only)"
 
 on:
   push:
@@ -6,46 +6,49 @@ on:
   workflow_dispatch:
     inputs:
       artifact_tag:
-        description: "Versioned artifact (image/release tag) to deploy to NP"
+        description: "Artifact reference a future deployment would use (stub input)"
         required: true
         type: string
 
-# Least privilege until real deployment wiring exists.
+# NON-DEPLOYING VALIDATION STUB (M0).
+# - No `environment:` is referenced, so NO deployment records are created.
+# - There are no deploy commands; nothing is deployed anywhere.
+# - A real NP deployment stays DISABLED until (a) a CI gate exists that requires
+#   successful CI for the exact source commit and artifact being deployed, and
+#   (b) the personal VPS is provisioned and authorized. See docs/CD_PROCESS.md.
 permissions:
   contents: read
 
-# Serialize NP deployments and rollbacks; never cancel an in-flight one.
 concurrency:
-  group: deploy-np
+  group: cd-stub-np
   cancel-in-progress: false
 
 jobs:
-  deploy-np:
+  validation-stub:
     runs-on: ubuntu-latest
-    environment: np
     env:
       ARTIFACT_TAG: ${{ github.event.inputs.artifact_tag }}
     steps:
-      - name: Deployment context
+      - name: State clearly that nothing deploys
         run: |
-          echo "NP deployment (stub) - trigger: ${GITHUB_EVENT_NAME}, ref: ${GITHUB_REF_NAME}"
-          echo "artifact: ${ARTIFACT_TAG:-push-built}"
+          echo "Non-deploying validation stub for the future NP pipeline."
+          echo "No deployment is performed and no deployment record is created."
+          echo "trigger: ${GITHUB_EVENT_NAME}, ref: ${GITHUB_REF_NAME}, artifact: ${ARTIFACT_TAG:-push-built}"
 
-      - name: CI validation gate
+      - name: CI gate requirement (future, unimplemented)
         run: |
-          echo "TODO(M2+): gate on the CI workflow result for the exact commit being deployed."
+          echo "TODO(M7-prep): a real NP deployment must require successful CI for the exact"
+          echo "source commit and artifact being deployed. Until that gate exists,"
+          echo "deployment remains disabled."
 
-      - name: Build versioned Docker image
+      - name: Immutable artifact requirement (future)
         run: |
-          echo "TODO(M2+): build and push an immutable, versioned image to the registry."
+          echo "TODO(M2+): build and push an immutable image DIGEST linked to the source"
+          echo "commit SHA, CI validation result, app version, model version and config version."
 
-      - name: Deploy to NP host
+      - name: Deploy, health checks and integration tests (future)
         run: |
-          echo "TODO(M7-prep): deploy over SSH to the NP VPS. Blocked until the personal VPS is provisioned and the owner authorizes deployment wiring."
-
-      - name: Health checks and integration tests
-        run: |
-          echo "TODO(M7-prep): run NP health checks and integration tests; fail the deployment on red."
+          echo "TODO(M7-prep): deploy to the NP VPS, run health checks and integration tests."
 
       - name: Mode guard
         run: |

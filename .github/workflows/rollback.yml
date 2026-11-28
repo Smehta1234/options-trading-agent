@@ -1,61 +1,60 @@
-name: Rollback
+name: "CD stub - rollback (no changes performed)"
 
 on:
   workflow_dispatch:
     inputs:
       environment:
-        description: "Target environment"
+        description: "Target environment (stub input)"
         required: true
         type: choice
         options: [np, prod]
       release_tag:
-        description: "Previously approved immutable release to restore"
+        description: "Release a future rollback would restore (stub input)"
         required: true
         type: string
       confirm:
-        description: "Type CONFIRM-ROLLBACK to proceed"
+        description: "Type CONFIRM-DISPATCH to acknowledge this is a stub run (accident guard, not authorization)"
         required: true
         type: string
 
-# Least privilege until real deployment wiring exists.
+# NON-DEPLOYING VALIDATION STUB (M0).
+# - No `environment:` is referenced, so NO deployment records are created.
+# - Nothing is restored, restarted or changed anywhere.
+# - Financial-state safety requirements for any FUTURE real rollback are
+#   documented in docs/CD_PROCESS.md (rollback section).
 permissions:
   contents: read
 
-# A rollback serializes with deployments of the SAME environment (shared group
-# with deploy-np / deploy-prod), so it can never race an in-flight deployment.
 concurrency:
-  group: deploy-${{ inputs.environment }}
+  group: cd-stub-${{ inputs.environment }}
   cancel-in-progress: false
 
 jobs:
-  rollback:
+  validation-stub:
     runs-on: ubuntu-latest
-    environment: ${{ inputs.environment }}
     env:
       TARGET_ENV: ${{ inputs.environment }}
       RELEASE_TAG: ${{ inputs.release_tag }}
       CONFIRM: ${{ inputs.confirm }}
     steps:
-      - name: Verify confirmation
+      - name: Accident guard (not authentication)
         run: |
-          if [ "${CONFIRM}" != "CONFIRM-ROLLBACK" ]; then
-            echo "::error::Rollback requires explicit confirmation."
+          if [ "${CONFIRM}" != "CONFIRM-DISPATCH" ]; then
+            echo "::error::Type CONFIRM-DISPATCH to run this stub."
             exit 1
           fi
-          echo "Rollback confirmed for environment: ${TARGET_ENV}"
+          echo "Confirmation present. NOTE: accidental-run guard only - not authentication."
 
-      - name: Restore previous immutable artifact
+      - name: State clearly that nothing changes
         run: |
-          echo "TODO(M7-prep): restore release ${RELEASE_TAG} to ${TARGET_ENV} from the artifact store."
+          echo "Non-deploying validation stub for the future rollback pipeline."
+          echo "Would target environment: ${TARGET_ENV}, release: ${RELEASE_TAG}"
+          echo "No artifact, model, configuration or runtime state is touched."
 
-      - name: Restore compatible model and configuration versions
+      - name: Financial-state safety reminder (future)
         run: |
-          echo "TODO(M6+): pin and restore the model and configuration versions associated with ${RELEASE_TAG}."
-
-      - name: Health validation
-        run: |
-          echo "TODO(M7-prep): run health checks against the restored release; fail loudly on red."
-
-      - name: Record rollback history
-        run: |
-          echo "TODO(M7-prep): append a rollback record (who, when, from, to, reason) to the audit history."
+          echo "TODO(M7-prep): a real rollback cannot reverse broker orders, financial"
+          echo "transactions or open positions. Before resuming new exposure after a"
+          echo "rollback: validate journal and schema compatibility, reconcile actual"
+          echo "orders and positions with the broker, verify model and configuration"
+          echo "compatibility, restore risk monitoring, and obtain authorization."

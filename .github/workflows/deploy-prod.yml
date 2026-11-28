@@ -1,58 +1,56 @@
-name: Deploy PROD
+name: "CD stub - PROD (non-deploying validation only)"
 
 on:
   workflow_dispatch:
     inputs:
       artifact_tag:
-        description: "Previously validated immutable artifact to deploy to PROD"
+        description: "Immutable artifact digest a future deployment would use (stub input)"
         required: true
         type: string
-      authorization:
-        description: "Owner authorization: type AUTHORIZE-PROD-DEPLOY"
+      confirm:
+        description: "Type CONFIRM-DISPATCH to acknowledge this is a stub run (accident guard, not authorization)"
         required: true
         type: string
 
-# Least privilege until real deployment wiring exists.
+# NON-DEPLOYING VALIDATION STUB (M0).
+# - The confirmation input is an ACCIDENT-OPERATION GUARD only. It is NOT
+#   authentication and NOT independent owner approval; anyone with repository
+#   write access can pass it.
+# - No `environment:` is referenced, so NO deployment records are created.
+# - Real PROD deployment stays DISABLED until VPS provisioning, an immutable
+#   artifact digest (linked to commit/CI/model/config versions) and future
+#   trusted-actor authorization checks exist. See docs/CD_PROCESS.md.
 permissions:
   contents: read
 
-# Serialize PROD deployments and rollbacks; never cancel an in-flight one.
 concurrency:
-  group: deploy-prod
+  group: cd-stub-prod
   cancel-in-progress: false
 
 jobs:
-  deploy-prod:
+  validation-stub:
     runs-on: ubuntu-latest
-    environment: prod
     env:
       ARTIFACT_TAG: ${{ github.event.inputs.artifact_tag }}
-      AUTHORIZATION: ${{ github.event.inputs.authorization }}
+      CONFIRM: ${{ github.event.inputs.confirm }}
     steps:
-      - name: Verify explicit owner authorization
+      - name: Accident guard (not authentication)
         run: |
-          if [ "${AUTHORIZATION}" != "AUTHORIZE-PROD-DEPLOY" ]; then
-            echo "::error::PROD deployment requires explicit owner authorization."
+          if [ "${CONFIRM}" != "CONFIRM-DISPATCH" ]; then
+            echo "::error::Type CONFIRM-DISPATCH to run this stub."
             exit 1
           fi
-          echo "Explicit authorization present (manual dispatch by owner)."
+          echo "Confirmation present. NOTE: this guards against accidental runs only;"
+          echo "it is not authentication and not independent owner approval."
 
-      - name: Deployment context
+      - name: State clearly that nothing deploys
         run: |
-          echo "PROD deployment (stub) - artifact: ${ARTIFACT_TAG}"
+          echo "Non-deploying validation stub for the future PROD pipeline."
+          echo "artifact: ${ARTIFACT_TAG}"
 
-      - name: Artifact validation
+      - name: Future requirements reminder
         run: |
-          echo "TODO(M7-prep): verify the artifact tag exists, is immutable, and passed CI plus NP soak."
-
-      - name: Deploy to PROD host
-        run: |
-          echo "TODO(M7-prep): deploy over SSH to the PROD VPS. Blocked until infrastructure is authorized."
-
-      - name: Health checks and portfolio reconciliation
-        run: |
-          echo "TODO(M7-prep): run PROD health checks; where applicable, reconcile portfolio state before reporting ready."
-
-      - name: Live trading guard
-        run: |
-          echo "Deploying PROD never activates live trading. LIVE mode stays disabled in Phase 1 and requires a separate owner-created config."
+          echo "TODO(M7-prep): before any real PROD deploy, verify the trusted actor, the"
+          echo "permitted branch (main), the approved immutable artifact digest and the"
+          echo "relevant environment permissions."
+          echo "Deploying PROD never activates live trading; LIVE stays disabled in Phase 1."
