@@ -41,25 +41,38 @@ cmake --preset tsan     && cmake --build --preset tsan     && ctest --preset tsa
 - C++ version constants are generated from the root `CMakeLists.txt` `project(VERSION)`
   (single source; see `engine/core/include/engine_core/version.hpp.in`).
 
-### Python (uv-managed; resolves from public PyPI only — pinned in `pyproject.toml`)
+### Python (uv-managed; isolated dependency operations — see below)
 
 ```bash
-uv sync --locked                          # create .venv from the committed lockfile (no resolution)
-uv run pytest --cov                       # tests + coverage
-uv run ruff check .                       # lint
-uv run ruff format --check .              # format check
-uv run mypy intel research learning tests/py   # strict type checking
+bash scripts/uv-isolated.sh sync --locked                  # create .venv from the committed lockfile
+bash scripts/uv-isolated.sh run pytest --cov               # tests + coverage
+bash scripts/uv-isolated.sh run ruff check .               # lint
+bash scripts/uv-isolated.sh run ruff format --check .      # format check
+bash scripts/uv-isolated.sh run mypy intel research learning tests/py scripts
 ```
 
+- **Isolation design (canonical):** `scripts/uv-isolated.sh` strips every ambient
+  `UV_*` environment variable, forces uv configuration from the repository-owned
+  `configs/uv.isolated.toml` (per uv's `--config-file` semantics, user-level and
+  system-level uv.toml and the project `[tool.uv]` tables are not consulted as
+  configuration), and structurally validates `uv.lock` with
+  `scripts/check_lockfile.py` (TOML parse; host allowlist: pypi.org,
+  files.pythonhosted.org; local project sources; every other source type rejected)
+  before any resolution command touches the network. Rejected URLs are printed by
+  host only — never in full. Verified by negative tests: hostile environment index
+  overrides and hostile user-level configs cannot influence the isolated command
+  (documented in PR #7 review response). Honest limitation: this is configuration
+  isolation, not a network firewall.
 - **Version policy:** Python version comes from `project.version` in
   `pyproject.toml` (packages read it via `importlib.metadata`); the test suite
   cross-checks it against the C++ `project(VERSION)`.
-- **Build backend:** `hatchling` is pinned exactly in `[build-system]` — the lockfile
-  does not cover build-isolation dependencies, so reproducibility requires the exact
-  constraint there.
-- **Isolation:** dependency operations resolve only from public PyPI. Verify with
-  `bash scripts/check_python_env.sh` (environment overrides, lockfile hosts,
-  user-level config presence — never prints configuration contents).
+- **Build backend:** `hatchling` is pinned exactly in `[build-system]`. Note that
+  uv.lock does not lock build-isolation dependencies or their transitive
+  dependencies; the exact pin plus the enforced public index is the control, and
+  build-isolation artifacts are not individually hash-verified (known limitation).
+- **Verification:** `bash scripts/check_python_env.sh` runs the environment-override
+  and lockfile checks; `pyproject.toml` also pins the public index as
+  defence-in-depth for direct (non-wrapper) uv invocations.
 
 ### Local security and workflow validation
 

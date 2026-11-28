@@ -24,23 +24,12 @@ for var in UV_INDEX_URL UV_DEFAULT_INDEX UV_EXTRA_INDEX_URL UV_PYTHON UV_INDEX_S
   fi
 done
 
-echo "== 2. lockfile sources (allowlist: pypi.org, files.pythonhosted.org) =="
-urls=$(grep -oE 'https://[A-Za-z0-9.-]+[^" ]*' uv.lock | grep -E 'registry|simple|pythonhosted' | sort -u || true)
-if [ -z "$urls" ]; then
-  echo "FAIL: no registry URLs found in uv.lock (unexpected)"
-  fail=1
+echo "== 2. lockfile sources (structural TOML validation, host allowlist) =="
+if python3 scripts/check_lockfile.py uv.lock; then
+  echo "ok: all sources allowlisted"
 else
-  while read -r u; do
-    case "$u" in
-      https://pypi.org/*|https://files.pythonhosted.org/*)
-        echo "ok: $u"
-        ;;
-      *)
-        echo "FAIL: non-allowlisted source in uv.lock: $u"
-        fail=1
-        ;;
-    esac
-  done <<< "$urls"
+  echo "FAIL: uv.lock contains non-allowlisted sources"
+  fail=1
 fi
 
 echo "== 3. user-level uv config (existence only, contents not read) =="

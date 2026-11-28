@@ -85,14 +85,14 @@ jobs:
         run: |
           git ls-files '*.sh' | while read -r f; do shellcheck "$f"; done
           bash scripts/check_python_env.sh
-      - name: Sync locked dependencies
-        run: uv sync --locked
+      - name: Sync locked dependencies (isolated)
+        run: bash scripts/uv-isolated.sh sync --locked
       - name: Ruff lint
-        run: uv run ruff check .
+        run: bash scripts/uv-isolated.sh run ruff check .
       - name: Ruff format check
-        run: uv run ruff format --check .
+        run: bash scripts/uv-isolated.sh run ruff format --check .
       - name: mypy (strict)
-        run: uv run mypy intel research learning tests/py
+        run: bash scripts/uv-isolated.sh run mypy intel research learning tests/py scripts
 
   python-tests:
     runs-on: ubuntu-latest
@@ -103,10 +103,10 @@ jobs:
           persist-credentials: false
       - name: Install uv (pinned)
         run: pipx install uv==0.11.28
-      - name: Sync locked dependencies
-        run: uv sync --locked
+      - name: Sync locked dependencies (isolated)
+        run: bash scripts/uv-isolated.sh sync --locked
       - name: pytest with coverage
-        run: uv run pytest --cov --cov-report=term-missing
+        run: bash scripts/uv-isolated.sh run pytest --cov --cov-report=term-missing
 
   integration-smoke:
     runs-on: ubuntu-latest
@@ -121,14 +121,14 @@ jobs:
           cmake --build --preset release --parallel
       - name: Install uv (pinned)
         run: pipx install uv==0.11.28
-      - name: Sync locked dependencies
-        run: uv sync --locked
+      - name: Sync locked dependencies (isolated)
+        run: bash scripts/uv-isolated.sh sync --locked
       # Mandatory context: a missing engine binary FAILS here (no skip), and the
       # suite validates C++/Python version consistency.
       - name: Cross-language smoke + version consistency
         env:
           AGOTA_REQUIRE_ENGINE_SMOKE: "1"
-        run: uv run pytest -v
+        run: bash scripts/uv-isolated.sh run pytest -v
 
   workflow-validation:
     runs-on: ubuntu-latest
@@ -172,8 +172,15 @@ jobs:
           BASE=$(git merge-base "${{ github.event.pull_request.base.sha }}" HEAD)
           echo "scanning commits: $BASE..${{ github.sha }}"
           /tmp/gitleaks git . --log-opts="$BASE..${{ github.sha }}" --redact --no-banner
-      - name: Scan pushed history
+      - name: Scan pushed commit range
         if: github.event_name == 'push'
         run: |
-          echo "scanning full history on push to ${{ github.ref_name }}"
-          /tmp/gitleaks git . --log-opts="--all" --redact --no-banner
+          BEFORE="${{ github.event.before }}"
+          AFTER="${{ github.sha }}"
+          if [[ "$BEFORE" =~ ^[0-9a-f]{40}$ ]] && git cat-file -e "$BEFORE" 2>/dev/null; then
+            echo "scanning pushed range: $BEFORE..$AFTER"
+            /tmp/gitleaks git . --log-opts="$BEFORE..$AFTER" --redact --no-banner
+          else
+            echo "push range unavailable (new branch or rewritten history); scanning full history (fail-closed)"
+            /tmp/gitleaks git . --log-opts="--all" --redact --no-banner
+          fi
