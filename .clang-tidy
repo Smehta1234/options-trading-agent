@@ -1,0 +1,12 @@
+# First-party clang-tidy configuration (optional developer tool; not a CI gate yet).
+---
+Checks: >
+  bugprone-*,
+  performance-*,
+  modernize-*,
+  readability-*,
+  -modernize-use-trailing-return-type,
+  -readability-magic-numbers,
+  -readability-identifier-length
+WarningsAsErrors: ''
+FormatStyle: file
