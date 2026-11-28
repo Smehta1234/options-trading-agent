@@ -1,0 +1,30 @@
+name: CI
+on:
+  pull_request:
+    branches: [np, main]
+  push:
+    branches: [np, main]
+permissions:
+  contents: read
+jobs:
+  governance:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Check required governance files
+        run: |
+          set -eu
+          test -s .github/PULL_REQUEST_TEMPLATE.md
+          test -s .github/ISSUE_TEMPLATE/engineering.md
+          test -s docs/DEVELOPMENT.md
+          test -s .gitignore
+      - name: Enforce release branch
+        if: github.event_name == 'pull_request' && github.base_ref == 'main'
+        env:
+          HEAD_BRANCH: ${{ github.head_ref }}
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          test "$HEAD_BRANCH" = np
+          test "$SAME_REPO" = true
