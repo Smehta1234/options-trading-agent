@@ -9,6 +9,7 @@ permissions:
 jobs:
   governance:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -28,3 +29,104 @@ jobs:
         run: |
           test "$HEAD_BRANCH" = np
           test "$SAME_REPO" = true
+
+  cpp-build-test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Configure (Release)
+        run: cmake --preset release
+      - name: Build (Release)
+        run: cmake --build --preset release --parallel
+      - name: Test (Release)
+        run: ctest --preset release --output-on-failure
+
+  cpp-sanitizers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      # Ubuntu 24.04 runners: default ASLR entropy breaks AddressSanitizer mappings.
+      - name: Tune ASLR for AddressSanitizer
+        run: sudo sysctl -w vm.mmap_rnd_bits=28
+      - name: Build and test (ASan + UBSan)
+        run: |
+          cmake --preset sanitize
+          cmake --build --preset sanitize --parallel
+          ctest --preset sanitize --output-on-failure
+      - name: Build and test (TSan)
+        run: |
+          cmake --preset tsan
+          cmake --build --preset tsan --parallel
+          ctest --preset tsan --output-on-failure
+
+  python-quality:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install uv
+        run: pipx install uv
+      - name: Sync locked dependencies (public PyPI only, per pyproject.toml)
+        run: uv sync --locked
+      - name: Ruff lint
+        run: uv run ruff check .
+      - name: Ruff format check
+        run: uv run ruff format --check .
+      - name: mypy (strict)
+        run: uv run mypy intel research learning tests/py
+
+  python-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Install uv
+        run: pipx install uv
+      - name: Sync locked dependencies
+        run: uv sync --locked
+      - name: pytest with coverage
+        run: uv run pytest --cov --cov-report=term-missing
+
+  workflow-validation:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      # Pinned binary, checksum verified against the official actionlint checksums.txt.
+      - name: actionlint (pinned v1.7.12)
+        run: |
+          curl -sSfL https://github.com/rhysd/actionlint/releases/download/v1.7.12/actionlint_1.7.12_linux_amd64.tar.gz -o /tmp/actionlint.tgz
+          echo "8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8  /tmp/actionlint.tgz" | sha256sum -c -
+          tar -xzf /tmp/actionlint.tgz -C /tmp actionlint
+          /tmp/actionlint -color
+      - name: shellcheck (shell scripts, if any)
+        run: git ls-files '*.sh' | xargs -r shellcheck
+
+  security-scan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      # Pinned binary, checksum computed from the official release tarball.
+      # Tree scan only (--no-git): historical exposure is tracked separately in
+      # docs/KNOWN_ISSUES.md, never printed into CI logs (--redact).
+      - name: gitleaks (pinned v8.30.1, tree scan)
+        run: |
+          curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.30.1/gitleaks_8.30.1_linux_x64.tar.gz -o /tmp/gitleaks.tgz
+          echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  /tmp/gitleaks.tgz" | sha256sum -c -
+          tar -xzf /tmp/gitleaks.tgz -C /tmp gitleaks
+          /tmp/gitleaks dir . --redact --no-banner
