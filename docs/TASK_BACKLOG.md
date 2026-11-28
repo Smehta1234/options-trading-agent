@@ -26,9 +26,11 @@ Named requirement added: margin approximation in M4.T1. **Total: 78 work items (
 
 ## Counting, ID stability and progress updates
 
-- **78 work items = 77 implementation PRs + 1 decision work item**: M2.T1.S2a (data
+- **78 work items = 75 implementation PRs + 1 decision work item**: M2.T1.S2a (data
   feasibility) is an assessment recorded as a decision issue + doc update, explicitly
-  not an implementation PR.
+  not an implementation PR. The count reflects the owner-approved one-time exception
+  combining M1.T1.S2+S3+S4 into a single PR (decision A-24); from M1.T2.S1 the
+  one-subtask-per-PR rule resumes.
 - **Subtask IDs are stable.** Mapping from the original proposed backlog:
   M1.T4.S1 → S1a + S1b; M2.T1.S2 → S2a + S2b; M5.T3.S4 → S4a + S4b; original
   M6.T1.S1+S2 combined into M6.T1.S1; original M6.T1.S3 → M6.T1.S2; original
@@ -49,12 +51,15 @@ controlled inputs; single-writer financial state; journal replay reproduces stat
 corruption/partial-write handling; config hashing reproducible; expired/duplicate
 proposals rejected; LIVE impossible; no network/broker/LLM anywhere.
 
+**Note:** S2, S3 and S4 are implemented in ONE combined PR (owner-approved one-time
+exception, decision A-24). From M1.T2.S1 the one-subtask-per-PR convention resumes.
+
 | ID | Subtask | Depends on | Est. lines | Status |
 |---|---|---|---|---|
-| M1.T1.S1 | Project charter, architecture, backlog, governance docs | — | 500–1,200 | PR_OPEN |
-| M1.T1.S2 | C++ build & testing foundation (CMake, CTest, sanitizers, sample targets) | T1.S1 | 400–600 | PLANNED |
-| M1.T1.S3 | Python build & testing foundation (uv, pytest, ruff, mypy strict, locking) | T1.S1 | 300–450 | PLANNED |
-| M1.T1.S4 | Application CI + security checks (C++/Python jobs, actionlint, shellcheck, secret scanning, sanitizers, caching) + report new required checks for rulesets | T1.S2, T1.S3 | 250–400 | PLANNED |
+| M1.T1.S1 | Project charter, architecture, backlog, governance docs | — | 500–1,200 | COMPLETED |
+| M1.T1.S2 | C++ build & testing foundation (CMake, CTest, sanitizers, sample targets) | T1.S1 | 400–600 | PR_OPEN |
+| M1.T1.S3 | Python build & testing foundation (uv, pytest, ruff, mypy strict, locking) | T1.S1 | 300–450 | PR_OPEN |
+| M1.T1.S4 | Application CI + security checks (C++/Python jobs, actionlint, shellcheck, secret scanning, sanitizers, caching) + report new required checks for rulesets | T1.S2, T1.S3 | 250–400 | PR_OPEN |
 | M1.T2.S1 | Core domain value types (Money, Price, Quantity, Timestamp, IDs; fixed-point arithmetic, overflow/rounding) | T1.S2 | 700–1,000 | PLANNED |
 | M1.T2.S2 | Shared Protobuf contracts (13 message classes) + C++/Python codegen + compatibility rules | T1.S2, T1.S3 | 500–800 | PLANNED |
 | M1.T3.S1 | Clock + event engine (injectable clocks, canonical ordering, single-writer loop, bounded queues) | T2.S1 | 700–1,000 | PLANNED |

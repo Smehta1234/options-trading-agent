@@ -32,7 +32,8 @@ never assumed; the system exists to determine, honestly, whether edge exists.
 
 HFT-inspired **engineering discipline** — event-driven design, deterministic replay,
 idempotency, explicit state machines, single-writer financial state — adopted at retail
-latency budgets (minutes-to-days horizons), not HFT latency goals. C++20 where speed and
+latency budgets. **Phase 1 execution is intraday-only**; historical research may study
+multi-day windows, but no strategy holds positions overnight. C++20 where speed and
 determinism matter; Python where iteration matters (research, LLM intelligence, ML).
 Every component is measurable against boring baselines: no AI component survives unless
 it beats them out of sample.
@@ -43,8 +44,19 @@ Tick-level ingestion with validation, deduplication, resequencing and freshness
 tracking; options chain state (bids, asks, volume, open interest, depth where
 available); OHLCV bars and features at configurable intervals; instrument master with
 expiry/lot/tick metadata and a configurable trading-session calendar. Market data
-processing is never blocked by LLM inference or training. See
-[DATA_CONTRACTS.md](DATA_CONTRACTS.md) for event schemas.
+processing is never blocked by LLM inference or training. Approved timing architecture:
+
+| Concern | Frequency |
+|---|---|
+| Market observation | every received tick (tick-level) |
+| Strategy evaluation | 1-minute bars initially, configurable |
+| Risk monitoring | event-driven |
+| Emergency exits | event-driven |
+| News intelligence | asynchronous |
+| Reward accounting | deterministic portfolio checkpoints + terminal session checkpoint |
+| Model training | offline |
+
+See [DATA_CONTRACTS.md](DATA_CONTRACTS.md) for event schemas.
 
 ## 5. Financial news intelligence
 

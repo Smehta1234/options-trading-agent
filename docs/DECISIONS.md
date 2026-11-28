@@ -33,6 +33,11 @@
 | A-21 | 2026-11-28 | Rollback cannot reverse broker state; five financial-state preconditions before resuming exposure | financial safety |
 | A-22 | 2026-11-28 | Release promotion np→main uses merge commits; feature PRs use squash | preserve branch ancestry |
 | A-23 | 2026-11-28 | Backlog amended from 76 to 78 work items (77 implementation PRs + 1 decision work item): M1.T4.S1, M2.T1.S2 and M5.T3.S4 split; M6.T1 combine; M7.T2.S2 descoped to report generator | review findings; honest PR sizing |
+| A-24 | 2026-11-28 | One-time exception: M1.T1.S2+S3+S4 implemented in a single PR (foundational infrastructure); one-subtask-per-PR resumes at M1.T2.S1 | owner-approved; keeps foundational toolchain reviewable as a unit |
+| A-25 | 2026-11-28 | C++ test framework: GoogleTest v1.17.0 via CMake FetchContent (pinned); CTest discovery; warnings policy target-scoped, never applied to third-party deps | ecosystem standard, native CMake integration, reproducible pinned acquisition |
+| A-26 | 2026-11-28 | Repo-local commit identity: GitHub noreply address; no personal emails or machine-specific configuration in commits or docs | public-repo privacy (PR #5 review R3) |
+| A-27 | 2026-11-28 | CI: jobs `governance`, `cpp-build-test`, `cpp-sanitizers`, `python-quality`, `python-tests`, `workflow-validation`, `security-scan` (gitleaks pinned tree scan; actionlint/shellcheck; binaries checksum-pinned); rollout: land non-required → verify green on np → owner adds names to rulesets | least privilege; required checks must exist before being required |
+| A-28 | 2026-11-28 | Python dependencies resolve from public PyPI only, pinned project-locally in `pyproject.toml`; employer infrastructure never used for personal-project dependencies | boundary rule; deterministic CI/local parity |
 
 ## Provisional (direction set, details pending verification)
 

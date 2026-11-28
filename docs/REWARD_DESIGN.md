@@ -80,6 +80,12 @@ itself prevent reward-maximization through oversized positions. Position sizing,
 leverage and exposure are controlled by **independent risk limits**
 ([RISK_POLICY.md](RISK_POLICY.md)), with additional reward penalties where validated.
 
+**Cross-episode comparability caveat:** reward-point totals are only comparable across
+episodes that share the same reward version, `fixed_reference_capital` semantics,
+normalization and scaling configuration. Comparing totals across differing reward
+configurations is meaningless; such comparisons must go through the offline
+recomputation pipeline with a single pinned configuration.
+
 ## Guarantees
 
 - Versioned reward events carry config hash + input event references (auditable).
