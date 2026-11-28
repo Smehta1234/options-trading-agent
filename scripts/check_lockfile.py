@@ -52,9 +52,7 @@ def main() -> int:
         elif kind in LOCAL_SOURCE_TYPES:
             pass  # the project's own package(s)
         else:
-            problems.append(
-                f"{name}: rejected source type '{kind}' (host: {host(str(value))})"
-            )
+            problems.append(f"{name}: rejected source type '{kind}' (host: {host(str(value))})")
         sdist = pkg.get("sdist") or {}
         if "url" in sdist and host(sdist["url"]) not in APPROVED_HOSTS:
             problems.append(f"{name}: sdist host rejected: {host(sdist['url'])}")
@@ -67,8 +65,10 @@ def main() -> int:
         for p in problems:
             print(f" - {p}")
         return 1
-    print(f"ok: {len(packages)} packages in {lock_path}, all sources allowlisted "
-          f"({', '.join(sorted(APPROVED_HOSTS))})")
+    print(
+        f"ok: {len(packages)} packages in {lock_path}, all sources allowlisted "
+        f"({', '.join(sorted(APPROVED_HOSTS))})"
+    )
     return 0
 
 
