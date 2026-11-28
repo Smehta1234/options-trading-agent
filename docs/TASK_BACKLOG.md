@@ -35,7 +35,7 @@ proposals rejected; LIVE impossible; no network/broker/LLM anywhere.
 
 | ID | Subtask | Depends on | Est. lines | Status |
 |---|---|---|---|---|
-| M1.T1.S1 | Project charter, architecture, backlog, governance docs | — | 500–1,200 | IN_PROGRESS |
+| M1.T1.S1 | Project charter, architecture, backlog, governance docs | — | 500–1,200 | PR_OPEN |
 | M1.T1.S2 | C++ build & testing foundation (CMake, CTest, sanitizers, sample targets) | T1.S1 | 400–600 | PLANNED |
 | M1.T1.S3 | Python build & testing foundation (uv, pytest, ruff, mypy strict, locking) | T1.S1 | 300–450 | PLANNED |
 | M1.T1.S4 | Application CI + security checks (C++/Python jobs, actionlint, shellcheck, secret scanning, sanitizers, caching) + report new required checks for rulesets | T1.S2, T1.S3 | 250–400 | PLANNED |
