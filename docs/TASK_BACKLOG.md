@@ -49,13 +49,24 @@ tags: P1=73, GATE=6, OPT=3, LIVE=5
 dependency errors: NONE; topological order valid
 Phase-1 critical path (22 parts): P01 → P01b → P02 → P20 → P22 → P41 → P42 → P43
   → P44 → P46 → P46b → P50 → P55 → P59 → P60 → P61 → P62 → P63 → P65 → P66 → P67 → P71
-All-incl-live critical path (25 parts): P01 → P01b → P02 → P20 → P22 → P23 → P24 → P26
-  → P27 → P28 → P29 → P30 → P68 → P70 → P72 → P74 → P75 → P76 → P77 → P78 → P79 → P80
+All-incl-live critical path (25 parts): P01 → P01b → P02 → P20 → P22 → P41 → P42 → P43
+  → P44 → P46 → P46b → P50 → P54 → P70 → P72 → P74 → P75 → P76 → P77 → P78 → P79 → P80
   → P81 → P83 → P84
 ```
 
-Validation is currently a local procedure; **P01b** integrates it permanently
-(repository script + CI job — the only CI change in S1).
+Validation runs in CI (inside the required `governance` job) via
+`python3 scripts/backlog_validator.py docs/TASK_BACKLOG.md`, which parses this
+document and validates it against the canonical approved manifest
+(`APPROVED_GRAPH` in the validator: every part ID, governance tag, stage and
+prerequisite edge, bound by a deterministic sha256 fingerprint) and cross-checks
+the mandatory block above (counts; declared path lengths vs declared chains vs
+computed chains). Positive and negative unit tests live in
+`tests/py/test_backlog_validator.py`. Progress-status and prose edits never move
+the fingerprint; any roadmap change requires an explicitly reviewed amendment PR
+updating this document and the manifest together. When several chains share the
+maximum length (a genuine tie exists after the P01b insertion), the canonical
+chain is the validator's deterministic choice: first maximal-depth predecessor in
+each part's dependency-list order.
 
 ## Phase 1 exit criteria (P79)
 
@@ -95,8 +106,8 @@ options-era design resolved or marked historical.*
 
 | ID | Part | Deps | Est. lines | Status |
 |---|---|---|---|---|
-| P01 | Docs-only architecture revision (all authoritative docs; provider/data feasibility annex → `docs/PROVIDER_ANNEX.md`; checkpoint taxonomy + worked INR/USD reconciliation; research-integrity standards; delivery-semantics corrections; this backlog) | — | 1,500–3,500 | PR_OPEN |
-| P01b | **Single final pre-implementation PR (review R8):** repository backlog-dependency-validator script + CI job (topological order, strict ordering, no mandatory→optional deps, critical paths) + remaining essential engineering-governance preparation (required-checks confirmation list for the NP/PROD rulesets; any governance residue). No further standalone planning PRs before P02 | P01 | 150–350 | PLANNED |
+| P01 | Docs-only architecture revision (all authoritative docs; provider/data feasibility annex → `docs/PROVIDER_ANNEX.md`; checkpoint taxonomy + worked INR/USD reconciliation; research-integrity standards; delivery-semantics corrections; this backlog) | — | 1,500–3,500 | COMPLETED |
+| P01b | **Single final pre-implementation PR (review R8):** repository backlog-dependency-validator script + CI integration (topological order, strict ordering, no mandatory→optional deps, critical paths — inside the required `governance` job) + remaining essential engineering-governance preparation (required-checks confirmation list for the NP/PROD rulesets; governance residue). No further standalone planning PRs before P02 | P01 | 150–350 | PR_OPEN |
 
 ## S2 — Engineering foundation (completion)
 
@@ -233,7 +244,7 @@ retained; promotion requires evidence + owner approval.*
 | P64 | Diagnostic scoring + anti-Goodhart + intelligence evaluation: task-quality, calibration, collaboration-quality scores (weight 0, A-09); reward-sensitivity/hacking tests; baseline-vs-news-enhanced evaluation. Reuse: M5.T3.S2 + M6.T3.S1 + M5.T4.S1 | P59, P55 | 500–900 | PLANNED |
 | P65 | OOS + stress evaluation: walk-forward, regime coverage, tail risk, degradation; promotion-dossier format. Reuse: M6.T3.S2 | P63 | 500–800 | PLANNED |
 | P66 | Model registry + champion-challenger: versioning, lineage, approval states; **diagnostic evaluation (P64) required evidence** (review correction 3). Reuse: M6.T4.S1. Safety: unapproved models cannot activate | P64, P65 | 500–800 | PLANNED |
-| P67 | Policy integration + challenger shadow-eval + rollback: safe inference, input validation, restore; **minimal challenger shadow-eval infrastructure mandatory** (run challenger vs champion on replayed/paper streams; no activation without owner approval) — advanced shadow research remains P57 `[OPT-R]` (review R1). Reuse: M6.T4.S2 | P66 | 600–900 | PLANNED |
+| P67 | Policy integration + challenger shadow-eval + rollback: safe inference, input validation, restore; **minimal challenger shadow-eval infrastructure mandatory** (run challenger vs champion on replayed/paper streams; no activation without owner approval) — advanced shadow research remains optional (P57; review R1). Reuse: M6.T4.S2 | P66 | 600–900 | PLANNED |
 
 ## S11 — Paper trading and operational reliability
 

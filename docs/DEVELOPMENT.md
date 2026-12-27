@@ -95,9 +95,23 @@ suppression is used.
   optional and not a CI gate (tool behaviour not yet validated as required).
 - Python: ruff format is the formatter; mypy strict on `intel/`, `research/`,
   `learning/`, `tests/py`.
-- Backlog integrity: the [TASK_BACKLOG.md](TASK_BACKLOG.md) dependency graph
-  (topological order, strict ordering, no mandatory→optional dependencies) is
-  validated by a temporary local procedure until **P01b** — the single final
-  pre-implementation PR — adds the repository script and CI job.
+- Backlog integrity: the [TASK_BACKLOG.md](TASK_BACKLOG.md) dependency graph is
+  validated by `scripts/backlog_validator.py` (unique IDs, dependency existence,
+  strict sequential ordering, acyclicity, no mandatory→optional dependencies, part
+  counts and critical paths — cross-checked against the declared validation block):
+
+  ```bash
+  python3 scripts/backlog_validator.py docs/TASK_BACKLOG.md   # exit 0 = consistent
+  ```
+
+  It runs in CI inside the required `governance` job (no new required-check name);
+  positive and negative unit tests live in `tests/py/test_backlog_validator.py`.
+  The canonical approved roadmap is encoded as the `APPROVED_GRAPH` manifest in the
+  validator (every part ID, tag, stage and prerequisite edge) with a deterministic
+  sha256 fingerprint; the document's declared validation block is mandatory and
+  cross-checked (counts, declared path lengths vs declared chains vs computed
+  chains). Any roadmap change is a reviewed amendment that updates
+  `docs/TASK_BACKLOG.md` and `APPROVED_GRAPH` together — ordinary progress-status
+  updates and prose never move the fingerprint.
 - Warnings-as-errors apply to first-party targets only; third-party deps keep their
   own settings.

@@ -21,6 +21,12 @@ jobs:
           test -s .github/ISSUE_TEMPLATE/engineering.md
           test -s docs/DEVELOPMENT.md
           test -s .gitignore
+      # Backlog dependency validator (P01b): stdlib-only, runs inside the
+      # required `governance` job so no new required-check name is introduced.
+      - name: Backlog dependency validation
+        run: |
+          set -eu
+          python3 scripts/backlog_validator.py docs/TASK_BACKLOG.md
       - name: Enforce release branch
         if: github.event_name == 'pull_request' && github.base_ref == 'main'
         env:
