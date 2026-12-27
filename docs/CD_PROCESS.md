@@ -94,8 +94,10 @@ Future real deployment authorization must verify, before executing:
 
 This is deliberately **not implemented in M0** (no speculative authorization
 infrastructure). Deploying PROD also never activates live trading: LIVE mode
-stays disabled throughout Phase 1 and requires a separate owner-created
-configuration.
+stays disabled throughout Phase 1 and requires separate, explicit per-part owner
+authorization (Stage S12, parts P80–P84). No real-money execution-safety smoke test
+(P83) may run without a separate, explicit, narrowly scoped owner authorization;
+until then, execution-safety testing stays simulated or sandboxed.
 
 ## Rollback and financial state
 

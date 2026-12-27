@@ -1,24 +1,36 @@
 # options-trading-agent
 
-An autonomous, risk-constrained **options trading system** — a personal learning
-project built to production-engineering standards. It consumes real-time market data
-and financial news, analyses options chains and volatility, makes autonomous trading
-decisions through an independent risk engine, evaluates itself with explicit reward
-points, and improves through controlled offline learning.
+An autonomous, risk-constrained **global stock trading agent** — a personal learning
+project built to production-engineering standards. Two collaborative market agents
+(India: NSE/BSE; US: NYSE/NASDAQ) trade **long-only, cash-funded equities** — intraday
+and multi-day — on shared real-world intelligence (news, filings, cross-market
+signals), with all proposals consolidated by a global portfolio manager and executed
+only through an independent C++ risk engine. The system evaluates itself with explicit
+reward points and improves through controlled offline learning. (Pivoted from the
+original options-trading scope in December 2026; see
+[docs/DECISIONS.md](docs/DECISIONS.md) A-29.)
 
-**Status:** Phase 1 — Milestone M1 (engineering foundation). Real-money execution is
-**disabled** throughout Phase 1; the Phase 1 end state is validated autonomous paper
-trading. Profitability is not assumed or promised — the system exists to find out
-honestly whether edge exists.
+**Status:** Phase 1 — Stage S1 (architecture revision, part P01). Real-money execution
+is **disabled** throughout Phase 1 and is a separately authorized future phase (S12);
+the Phase 1 end state is validated autonomous paper trading on both markets.
+Profitability is not assumed or promised — the system exists to find out honestly
+whether edge exists.
 
 ## Architecture (high level)
 
-- **C++20 engine** — single-writer deterministic event loop owning market data,
-  strategies, an independent risk engine, order management, portfolio accounting, the
-  canonical reward engine and an append-only event journal.
-- **Python** — news/LLM intelligence (advisory only), backtesting research, experience
-  store (DuckDB/Parquet), offline RL training, champion-challenger validation.
-- **Modes** — `BACKTEST`, `PAPER`, `LIVE` (LIVE disabled in Phase 1).
+- **C++20 financial core** — single-writer deterministic event loop owning two-market
+  market data, an independent default-deny risk engine (exposure, correlation buckets,
+  currency caps, settled-cash funding, overnight policy), order management,
+  multi-currency portfolio accounting (corporate actions, T+1 settlement, FX two
+  planes), the canonical INR-consolidated reward engine and an append-only event
+  journal.
+- **Python intelligence** — two genuine autonomous agents (multi-step planning,
+  approved tools, hypotheses, self-challenge, thesis monitoring; zero financial
+  authority), a global portfolio manager, news/knowledge-graph/cross-market signals,
+  backtesting research, experience store (DuckDB/Parquet), offline training,
+  champion-challenger promotion.
+- **Modes** — `BACKTEST`, `PAPER`, `LIVE` (LIVE disabled in Phase 1; separately
+  authorized future phase).
 - Full design: [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
 
 ## Technology stack
@@ -31,9 +43,9 @@ personal VPS (deferred, authorized provisioning only).
 ## Development workflow
 
 Feature branches from `np` → PR → CI + review (ChatGPT + owner) → squash-merge to
-`np` → milestone release PRs `np`→`main` (merge commits). One subtask = one PR;
-canonical tracker: [docs/TASK_BACKLOG.md](docs/TASK_BACKLOG.md). Rules for AI
-implementers: [CLAUDE.md](CLAUDE.md).
+`np` → release PRs `np`→`main` (merge commits). One part = one PR; only one part
+active at a time; canonical tracker: [docs/TASK_BACKLOG.md](docs/TASK_BACKLOG.md).
+Rules for AI implementers: [CLAUDE.md](CLAUDE.md).
 
 ## Build & test (quickstart)
 
@@ -57,8 +69,8 @@ Full command reference: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md) | what the system is and must do |
 | [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | how it is built |
 | [docs/DECISIONS.md](docs/DECISIONS.md) | every decision + status |
-| [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) | milestones M1–M7, exit gates |
-| [docs/TASK_BACKLOG.md](docs/TASK_BACKLOG.md) | subtask tracker (canonical status) |
+| [docs/PROJECT_PLAN.md](docs/PROJECT_PLAN.md) | stages S1–S12, exit gates |
+| [docs/TASK_BACKLOG.md](docs/TASK_BACKLOG.md) | part tracker (canonical status) |
 | [docs/PROGRESS.md](docs/PROGRESS.md) | dated narrative |
 | [docs/RISK_POLICY.md](docs/RISK_POLICY.md) | risk invariants + limits |
 | [docs/REWARD_DESIGN.md](docs/REWARD_DESIGN.md) | reward system design |
@@ -71,8 +83,9 @@ Full command reference: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 
 ## Financial risk disclaimer
 
-This is a personal learning system, not financial advice or a product. Trading options
-involves substantial risk of loss. No representation is made that any strategy,
+This is a personal learning system, not financial advice or a product. Trading
+equities involves substantial risk of loss, including overnight gap risk that
+stop-loss orders cannot eliminate. No representation is made that any strategy,
 backtest or paper-trading result will be profitable. Real-money trading stays disabled
-until a separate, explicit owner authorization following the release gates in
+until separate, explicit owner authorizations following the Stage S12 gates in
 [docs/PROJECT_SPEC.md](docs/PROJECT_SPEC.md).

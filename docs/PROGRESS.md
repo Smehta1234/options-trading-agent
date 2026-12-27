@@ -1,6 +1,23 @@
 # Progress Log
 
-> Dated narrative. Canonical subtask status: [TASK_BACKLOG.md](TASK_BACKLOG.md).
+> Dated narrative. Canonical part status: [TASK_BACKLOG.md](TASK_BACKLOG.md).
+
+## 2026-12-27 — Project pivot; P01 architecture revision
+
+- **Pivot approved** (owner + principal architect; decision A-29): options trading out
+  of initial scope → Autonomous Global Stock Trading Agent (India NSE/BSE + US
+  NYSE/NASDAQ equities), long-only cash-funded, two autonomous agents + shared
+  intelligence, multi-day holding allowed (A-32 supersedes A-02/force-flat).
+- Architecture discussed and reviewed across three rounds (2026-12-26 discussion
+  report; 2026-12-27 review response + resolution report). Backlog re-planned:
+  **87 parts** (73 mandatory, 6 decision-gated, 3 optional, 5 future live; A-36),
+  dependency-graph validated programmatically (no errors; Phase-1 critical path 21
+  parts).
+- **P01** (docs-only architecture revision, branch `docs/p01-architecture-revision`):
+  all authoritative docs revised; provider/data feasibility annex included
+  (investigation only); reward worked example corrected (1 pt per ₹100; INR+USD
+  reconciliation); delivery-semantics corrections (A-35); supersession of options-era
+  decisions recorded.
 
 ## 2026-11-28 — M0 complete; M1 started
 
@@ -21,11 +38,10 @@
 
 ## Current
 
-- **Milestone:** M1 — Engineering Foundation.
-- **Subtask:** M1.T1.S1 — Project charter, repository foundation and governance docs —
-  IN_PROGRESS (issue #4, branch `docs/m1-t1-s1-project-foundation`).
-- Next pending: M1.T1.S2 (C++ build foundation), M1.T1.S3 (Python foundation),
-  M1.T1.S4 (CI + security checks), then M1.T2 value types and contracts.
+- **Stage:** S1 — Architecture revision. **Part:** P01 — IN_REVIEW (branch
+  `docs/p01-architecture-revision`).
+- Next pending: P01b (backlog dependency validator + CI), then S2 engineering
+  foundation (P02 multi-currency domain types first).
 
 ## 2026-11-28 — M1.T1 combined infrastructure (S2+S3+S4)
 

@@ -5,11 +5,16 @@
 
 | ID | Issue | Impact | Status / plan |
 |---|---|---|---|
-| K-01 | Required CI check is `governance` only until M1.T1.S4 adds real build/test/lint jobs | limited pre-merge assurance | M1.T1.S4; owner then updates both rulesets with new check names |
+| K-01 | Required CI check is `governance` only; the 8 application CI jobs from PR #7 are not yet required checks | limited pre-merge enforcement | **owner action:** add the 8 check names to NP then PROD rulesets (rollout order in A-27) |
 | K-02 | Environment protection rules depend on the repo staying **public** (free plan) | private flip without paid plan removes deployment branch policies | documented trade-off in CD_PROCESS.md; owner decision |
-| K-04 | Original charter prompt preserved locally only (not committed — prompt-format document) | historical record outside repo | superseded by docs/PROJECT_SPEC.md; owner may archive at will |
-| K-05 | All numeric risk limits are DRAFT and unapproved | simulation-only defaults | owner approval gate before M4.T1.S4 |
-| K-06 | Owner decision backlog (data/fees/news/LLM/VPS/visibility) | gates M2.T4.S3 onward | tracked in DECISIONS.md (unresolved) |
+| K-04 | Original charter prompt preserved locally only (not committed — prompt-format document) | historical record outside repo | superseded by docs/PROJECT_SPEC.md (now the global-equities spec); owner may archive at will |
+| K-05 | All numeric risk limits, overnight-policy parameters and reward coefficients are DRAFT and unapproved | simulation-only defaults | owner approval gate before live stages (S12); DRAFT values never gate sim/paper work |
+| K-06 | Owner decision backlog (data/fees/news/LLM/brokers/FX source/universe/VPS/visibility) | gates P21, P30, P32, P43, P68, P69, P76 onward | tracked in DECISIONS.md (unresolved) |
 | K-07 | The original charter blob was published in public PR-branch history (commit `b6ba98d`, PR #5) before exclusion from the net diff | project-planning content only; private assessment found no credentials or personal data; squash merge keeps it out of `np`/`main` | leave as-is, or owner may authorize feature-branch history rewrite |
 | K-08 | AddressSanitizer fails on Ubuntu 24.04 runners with default ASLR entropy | CI ASan job unusable without workaround | CI sets `vm.mmap_rnd_bits=28`; revisit if runner image changes |
 | K-09 | Dependency resolution must stay isolated from unrelated organizational infrastructure; machine-level or environment-level tool configuration can override project settings | environment-dependent; isolation verified per checkout | enforced project-locally (decision A-28); verify with `scripts/check_python_env.sh`; authentication configuration lives outside the repository |
+| K-10 | Point-in-time news archives (what was knowable at time T) are scarce/expensive for both markets | news-alpha backtests risk leakage; such claims stay hypothesis-grade | P01 annex documents availability; paid PIT data = owner decision; shadow/paper evidence preferred until then |
+| K-11 | FX reference-rate source unverified (accounting plane needs one pinned daily rate with availability timestamp) | marks/attribution depend on it | candidate sources compared in P01 annex; owner decision before P11/P18 config |
+| K-12 | US broker eligibility from India (Alpaca candidate) and India broker API/SEBI retail-algo status (Groww candidate) unverified | gates P68/P69 and all of S12 | broker verification gates; no credentials shared until authorized |
+| K-13 | Backlog dependency validation is a temporary local procedure | graph drift possible until CI-enforced | P01b adds repository script + CI job (only planned CI change in S1) |
+| K-14 | Fee schedules (both markets) and FX conversion costs not yet verified against official sources | cost models in P32 would be guesses | fee verification is the P32 gate; conservative defaults + flags until verified |

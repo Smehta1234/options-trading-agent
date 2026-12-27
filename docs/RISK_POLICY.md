@@ -2,42 +2,68 @@
 
 > Risk invariants and limits. **All numeric limits below are DRAFT defaults for
 > simulation only — none are owner-approved.** Live values require explicit owner
-> approval recorded in [DECISIONS.md](DECISIONS.md).
+> approval recorded in [DECISIONS.md](DECISIONS.md). Revised for the global-equities
+> pivot (P01, 2026-12-27).
 
 ## Invariants (non-negotiable, enforced by the C++ risk engine)
 
 1. Every order passes the risk engine; there is no second path to execution.
 2. The risk engine is deterministic, default-deny, and independent of AI components;
-   the agent cannot modify policies, limits or its own reward objective.
-3. Fail closed: stale/missing market data, unknown order state, journal failure or
-   uncertain portfolio state blocks new exposure. Risk-reducing exits remain available
-   **where safely possible** and still pass independent exit validation: an exit must
-   never create or increase exposure; when the required state is unavailable (unknown
-   order states, uncertain quantities, stale prices, broker unreachable), the system
-   reconciles or escalates instead of submitting blind orders.
-4. Capital reservation is concurrency-safe; simultaneous proposals cannot overspend.
-5. Order timeouts are never blind-retried: query → reconcile → decide.
-6. Stop-loss fills are never assumed guaranteed; risk models account for gaps,
-   illiquidity and execution failure.
+   agents cannot modify policies, limits or their own reward objective.
+3. Fail closed: stale/missing market data, stale risk-FX marks, unknown order state,
+   journal failure or uncertain portfolio state blocks new exposure. Risk-reducing
+   exits remain available **where safely possible** and still pass independent exit
+   validation: an exit must never create or increase exposure; when the required state
+   is unavailable (unknown order states, uncertain quantities, stale prices, broker
+   unreachable), the system reconciles or escalates instead of submitting blind orders.
+4. Capital reservation is concurrency-safe; simultaneous proposals across both agents
+   cannot overspend.
+5. Order timeouts are never blind-retried: query → reconcile → decide. An
+   unacknowledged order is UNKNOWN, not "not submitted" (A-35).
+6. Stop-loss fills are never assumed guaranteed; risk models account for gaps
+   (including overnight gap-through), illiquidity and execution failure.
 7. Hard limits are independent of the reward function; attempted violations are
    rejected, recorded and penalized in points, but points can never buy exposure.
 8. The kill switch (independent watchdog) blocks all new exposure persistently until
    explicitly cleared by the owner.
-9. Intraday force-flat is unconditional in design; success is confirmed only by
-   reconciliation — unfilled exits are never reported as liquidation, and duplicate
-   exit attempts are prevented by idempotency.
+9. Overnight holding follows the **owner-approved overnight holding policy** (A-32,
+   superseding unconditional intraday force-flat): per-position stop policy, portfolio
+   drawdown halt, per-market entry cutoffs, and escalation when exits cannot fill.
+   Unfilled exits are never reported as liquidation; duplicate exit attempts are
+   prevented by idempotency.
 
 ## Instrument & strategy scope (DRAFT)
 
-- Underlying: NIFTY index options (weekly expiry) — provisional, verify calendar.
-- Strategy allowlist: defined-risk spreads only (initially one baseline strategy).
-- No naked short options. No overnight positions. No expiry-day strategies in Phase 1.
+- Markets: India (NSE/BSE) and US (NYSE/NASDAQ) equities; **long-only, cash-funded** —
+  no leverage, no derivatives, no short selling (A-31).
+- Universe: owner-approved list to start (proposed 100–300 liquid names per market);
+  point-in-time membership; delisted securities tracked for research.
+- Intraday and multi-day holding are configurable capabilities per market in
+  sim/paper (A-32); live eligibility is decided per market at S12 with verified costs
+  and regulations.
+- Single-instrument orders only (long-only cash equities; no multi-leg strategies).
+
+## Exposure and funding (DRAFT — unapproved)
+
+- Position size: ≤ 1–2% of allocated capital at planned max loss (per-trade risk).
+- Consolidated exposure cap across both markets; per-market exposure caps.
+- **Correlation/factor buckets:** cross-market positions in correlated buckets (e.g.,
+  US semiconductors + Indian IT suppliers) count against shared bucket limits;
+  bucket maps are owner-versioned configuration (the knowledge graph may propose,
+  only the owner disposes).
+- **Currency exposure caps** per currency; USD exposure additionally gated on fresh
+  risk-FX marks (fail closed when stale, A-33).
+- **Funding checks:** cash availability + US settled-cash rule (unsettled funds are
+  not tradeable size; prevents good-faith-violation exposure) — replaces the
+  options-era margin approximation entirely (A-31).
+- Overnight positions carry a gap-risk haircut in exposure accounting (stop-loss
+  orders do not cap overnight gaps).
 
 ## Capital deployment ladder (DRAFT — unapproved)
 
 | Stage | Max deployed | Max open positions | Promotion requires |
 |---|---|---|---|
-| 0 sim/paper | 0 | — | M1–M7 complete, extended stable paper trading |
+| 0 sim/paper | 0 | — | S2–S11 complete, extended stable paper trading |
 | 1 | 10% | 1 | clean paper record, no violations |
 | 2 | 25% | 2 | demonstrated evidence at stage 1 |
 | 3 | 40% | 3 | demonstrated evidence at stage 2 |
@@ -46,35 +72,39 @@
 **Promotion criteria (all required, none sufficient alone):** positive net expected
 returns; sufficient statistical evidence; out-of-sample performance; drawdown and
 tail-risk evaluation; market-regime coverage; execution quality; **explicit owner
-approval**. Elapsed trading days alone never promote. All numeric thresholds (stage
-sizes, day counts, drawdown bounds) remain unapproved drafts. Demotion and halts are
-automatic on violation; the agent can never increase its own allocation.
+approval**. Elapsed trading days alone never promote. All numeric thresholds remain
+unapproved drafts. Demotion and halts are automatic on violation; agents can never
+increase their own allocation.
 
 ## Loss limits (DRAFT — unapproved)
 
-- Per trade: risk ≤ 1–2% of allocated capital (exact for defined-risk spreads).
-- Daily loss halt: 2–3% → flatten + halt for the day. Weekly: 5% → halt for week.
+- Daily loss halt: 2–3% → block entries + halt for the day (exits stay available).
+- Weekly loss halt: 5% → halt for the week.
+- Portfolio drawdown halt: rolling peak-to-trough bound → entries blocked until
+  owner review.
 - Violations: automatic demotion + kill state; promotion only via the ladder with
   owner approval.
 
-## Margin (Phase 1: simulation-only approximation)
+## Overnight holding policy (DRAFT — numerics unapproved)
 
-Phase 1 uses a **conservative, config-driven margin approximation** (SPAN-style
-worst-case per position, plus a safety buffer). Its properties and limits:
+- Per-position stop policy: broker-side stop orders where supported, engine-side
+  validated exits otherwise; **stops are risk-reduction tools, never guarantees** —
+  gap-through scenarios are modelled with haircuts and accepted worst cases.
+- Entry cutoffs per market (config); no new entries after cutoff.
+- Portfolio drawdown halt blocks entries; validated exits always remain available.
+- Escalation when an exit cannot fill: repeated validated attempts → reconcile →
+  escalate to owner; the position is never reported flat until reconciliation
+  confirms it.
+- Accounting corrections (corporate actions, broker corrections) freeze the affected
+  instrument until verified (P10).
 
-- **Assumptions:** simplified worst-case margin per position/leg, static buffer,
-  configured per instrument — not a SPAN reimplementation.
-- **Conservative rejection behaviour:** when margin cannot be computed with available
-  data, the risk engine declines the entry (fail closed) rather than guessing.
-- **Limitations:** the approximation may over- or under-estimate actual broker
-  margin. Over-estimation only shrinks simulated size; under-estimation is a
-  simulation-accuracy risk only — **it cannot reach real money because LIVE is
-  disabled in Phase 1.**
-- **Validation:** calibrate against published SPAN/exchange examples and observed
-  broker margins when available; treat divergence as a known-issue.
-- **LIVE requires verified broker/exchange margin semantics** (broker margin API or
-  official SPAN parameters) — a pre-LIVE gate, not a Phase 1 item. Broker margin API
-  integration is deferred (see DECISIONS.md).
+## Order-rate and compliance guards (DRAFT)
+
+- Per-broker order-rate caps (regulatory alignment for India SEBI retail-algo rules at
+  live stage; conservative defaults in sim/paper).
+- Duplicate order prevention by idempotency keys; UNKNOWN order states always require
+  reconciliation (A-35).
+- Corporate-action-pending and settlement-pending positions are not tradeable.
 
 ## Authority
 

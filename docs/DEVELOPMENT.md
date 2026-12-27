@@ -94,5 +94,9 @@ suppression is used.
   optional and not a CI gate (tool behaviour not yet validated as required).
 - Python: ruff format is the formatter; mypy strict on `intel/`, `research/`,
   `learning/`, `tests/py`.
+- Backlog integrity: the [TASK_BACKLOG.md](TASK_BACKLOG.md) dependency graph
+  (topological order, strict ordering, no mandatory→optional dependencies) is
+  validated by a temporary local procedure until **P01b** adds the repository script
+  and CI job (the only planned CI change in Stage S1).
 - Warnings-as-errors apply to first-party targets only; third-party deps keep their
   own settings.
