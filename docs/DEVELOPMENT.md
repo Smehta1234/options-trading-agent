@@ -106,7 +106,12 @@ suppression is used.
 
   It runs in CI inside the required `governance` job (no new required-check name);
   positive and negative unit tests live in `tests/py/test_backlog_validator.py`.
-  Approved graph shape (counts, critical paths) is encoded as `STANDARD_EXPECTED` in
-  the validator — change it only through an authorized re-plan PR.
+  The canonical approved roadmap is encoded as the `APPROVED_GRAPH` manifest in the
+  validator (every part ID, tag, stage and prerequisite edge) with a deterministic
+  sha256 fingerprint; the document's declared validation block is mandatory and
+  cross-checked (counts, declared path lengths vs declared chains vs computed
+  chains). Any roadmap change is a reviewed amendment that updates
+  `docs/TASK_BACKLOG.md` and `APPROVED_GRAPH` together — ordinary progress-status
+  updates and prose never move the fingerprint.
 - Warnings-as-errors apply to first-party targets only; third-party deps keep their
   own settings.

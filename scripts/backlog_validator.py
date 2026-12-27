@@ -1,10 +1,16 @@
 #!/usr/bin/env python3
 """Backlog dependency validator (P01b).
 
-Parses the part tables in docs/TASK_BACKLOG.md, validates the dependency graph
-(unique IDs, dependency existence, strict sequential ordering, acyclicity, no
-mandatory-to-optional dependencies) and cross-checks the declared validation
-block (part counts and critical paths) against the computed graph.
+Parses the part tables in docs/TASK_BACKLOG.md and validates the dependency
+graph against the canonical approved manifest (APPROVED_GRAPH): unique part
+IDs, dependency existence (incl. duplicate prerequisites), strict sequential
+ordering, acyclicity, no mandatory-to-optional dependencies, and an exact
+match of every part's governance tag, stage and prerequisite set. The
+document's declared validation block is mandatory and cross-checked (part
+counts, declared path lengths vs declared chains vs computed chains). The
+approved graph carries a deterministic fingerprint (sha256 over ID, tag,
+stage and prerequisite edges; progress status and prose excluded) so any
+roadmap change is visible and requires an explicitly reviewed amendment.
 
 Usage: python3 scripts/backlog_validator.py [path-to-backlog]
 Exit codes: 0 = consistent, 1 = validation errors, 2 = usage/IO error.
@@ -12,6 +18,7 @@ Exit codes: 0 = consistent, 1 = validation errors, 2 = usage/IO error.
 
 from __future__ import annotations
 
+import hashlib
 import re
 import sys
 from dataclasses import dataclass
@@ -26,8 +33,9 @@ STAGE_RE = re.compile(r"^## (S\d+)\b")
 DECLARED_PATH_RE = re.compile(
     r"(Phase-1|All-incl-live) critical path \((\d+) parts\): (.*?)(?=All-incl-live|$)"
 )
-
+TAG_TOKENS = {"P1": "P1", "GATE": "GATE", "OPT-R": "OPT"}
 MANDATORY_TAGS = frozenset({"P1", "GATE"})
+TAG_TITLE_WINDOW = 60
 
 
 @dataclass(frozen=True)
@@ -46,75 +54,109 @@ class Declared:
 
     total: int
     tags: dict[str, int]
+    phase1_len: int
     phase1_path: tuple[str, ...]
+    all_len: int
     all_path: tuple[str, ...]
 
 
-@dataclass(frozen=True)
-class Expected:
-    """Approved backlog shape; update only through an authorized re-plan PR."""
-
-    total: int
-    tags: dict[str, int]
-    phase1_path: tuple[str, ...]
-    all_path: tuple[str, ...]
+def _part(pid: str, tag: str, stage: str, *deps: str) -> Part:
+    return Part(pid=pid, tag=tag, stage=stage, deps=deps)
 
 
-STANDARD_EXPECTED = Expected(
-    total=87,
-    tags={"P1": 73, "GATE": 6, "OPT": 3, "LIVE": 5},
-    phase1_path=(
-        "P01",
-        "P01b",
-        "P02",
-        "P20",
-        "P22",
-        "P41",
-        "P42",
-        "P43",
-        "P44",
-        "P46",
-        "P46b",
-        "P50",
-        "P55",
-        "P59",
-        "P60",
-        "P61",
-        "P62",
-        "P63",
-        "P65",
-        "P66",
-        "P67",
-        "P71",
-    ),
-    all_path=(
-        "P01",
-        "P01b",
-        "P02",
-        "P20",
-        "P22",
-        "P41",
-        "P42",
-        "P43",
-        "P44",
-        "P46",
-        "P46b",
-        "P50",
-        "P54",
-        "P70",
-        "P72",
-        "P74",
-        "P75",
-        "P76",
-        "P77",
-        "P78",
-        "P79",
-        "P80",
-        "P81",
-        "P83",
-        "P84",
-    ),
-)
+# Canonical approved roadmap (decision A-36, as amended through P01b). Any change
+# here is a roadmap amendment: it must go through an explicitly reviewed PR that
+# updates docs/TASK_BACKLOG.md (tables AND declared block) and this manifest
+# together. The fingerprint below makes any divergence visible.
+APPROVED_GRAPH: dict[str, Part] = {
+    "P01": _part("P01", "P1", "S1"),
+    "P01b": _part("P01b", "P1", "S1", "P01"),
+    "P02": _part("P02", "P1", "S2", "P01b"),
+    "P03": _part("P03", "P1", "S2", "P02"),
+    "P04": _part("P04", "P1", "S2", "P02"),
+    "P05": _part("P05", "P1", "S2", "P04"),
+    "P06": _part("P06", "P1", "S2", "P02"),
+    "P07": _part("P07", "P1", "S2", "P03", "P06"),
+    "P08": _part("P08", "P1", "S2", "P05", "P07"),
+    "P09": _part("P09", "P1", "S3", "P02", "P04", "P05"),
+    "P10": _part("P10", "P1", "S3", "P09"),
+    "P11": _part("P11", "P1", "S3", "P09"),
+    "P12": _part("P12", "P1", "S3", "P03", "P09"),
+    "P13": _part("P13", "P1", "S3", "P12"),
+    "P14": _part("P14", "P1", "S3", "P07", "P09"),
+    "P15": _part("P15", "P1", "S3", "P10", "P14"),
+    "P16": _part("P16", "P1", "S3", "P15"),
+    "P17": _part("P17", "P1", "S3", "P08", "P14"),
+    "P18": _part("P18", "P1", "S3", "P06", "P09", "P11", "P14"),
+    "P19": _part("P19", "P1", "S3", "P18"),
+    "P19b": _part("P19b", "P1", "S3", "P05", "P18"),
+    "P20": _part("P20", "P1", "S4", "P02"),
+    "P21": _part("P21", "GATE", "S4", "P01"),
+    "P22": _part("P22", "P1", "S4", "P20"),
+    "P23": _part("P23", "P1", "S4", "P22"),
+    "P24": _part("P24", "P1", "S4", "P23"),
+    "P25": _part("P25", "P1", "S4", "P24"),
+    "P26": _part("P26", "P1", "S4", "P24"),
+    "P27": _part("P27", "P1", "S4", "P26"),
+    "P28": _part("P28", "P1", "S4", "P27"),
+    "P29": _part("P29", "P1", "S4", "P28"),
+    "P30": _part("P30", "GATE", "S4", "P21", "P25", "P29"),
+    "P31": _part("P31", "P1", "S5", "P12", "P13", "P26"),
+    "P32": _part("P32", "P1", "S5", "P31"),
+    "P33": _part("P33", "P1", "S5", "P31", "P05"),
+    "P34": _part("P34", "P1", "S5", "P03", "P27"),
+    "P35": _part("P35", "P1", "S5", "P29", "P31", "P32", "P34"),
+    "P36": _part("P36", "P1", "S5", "P35"),
+    "P37": _part("P37", "P1", "S5", "P36"),
+    "P38": _part("P38", "P1", "S6", "P27", "P28"),
+    "P39": _part("P39", "P1", "S6", "P38"),
+    "P40": _part("P40", "P1", "S6", "P34", "P37", "P38", "P39"),
+    "P41": _part("P41", "P1", "S7", "P22"),
+    "P42": _part("P42", "P1", "S7", "P41"),
+    "P43": _part("P43", "GATE", "S7", "P42"),
+    "P44": _part("P44", "P1", "S7", "P43"),
+    "P45": _part("P45", "P1", "S7", "P20", "P42"),
+    "P46": _part("P46", "P1", "S7", "P44", "P45"),
+    "P46b": _part("P46b", "P1", "S7", "P46"),
+    "P47": _part("P47", "P1", "S8", "P03", "P07"),
+    "P48": _part("P48", "P1", "S8", "P43", "P44", "P47", "P19b"),
+    "P49": _part("P49", "P1", "S8", "P48", "P19b"),
+    "P50": _part("P50", "P1", "S8", "P46", "P46b", "P48", "P49"),
+    "P51": _part("P51", "P1", "S8", "P46", "P46b", "P48", "P49"),
+    "P52": _part("P52", "P1", "S8", "P48", "P09", "P19b"),
+    "P53": _part("P53", "OPT", "S8", "P48"),
+    "P54": _part("P54", "P1", "S9", "P50", "P51", "P14", "P15"),
+    "P55": _part("P55", "P1", "S9", "P46b", "P50", "P51"),
+    "P56": _part("P56", "P1", "S9", "P14", "P45"),
+    "P57": _part("P57", "OPT", "S9", "P35", "P54"),
+    "P58": _part("P58", "OPT", "S9", "P39", "P40", "P54"),
+    "P59": _part("P59", "P1", "S10", "P19b", "P55"),
+    "P60": _part("P60", "P1", "S10", "P59"),
+    "P61": _part("P61", "P1", "S10", "P60", "P35"),
+    "P62": _part("P62", "P1", "S10", "P61"),
+    "P63": _part("P63", "P1", "S10", "P62"),
+    "P64": _part("P64", "P1", "S10", "P59", "P55"),
+    "P65": _part("P65", "P1", "S10", "P63"),
+    "P66": _part("P66", "P1", "S10", "P64", "P65"),
+    "P67": _part("P67", "P1", "S10", "P66"),
+    "P68": _part("P68", "GATE", "S11", "P10", "P31", "P32", "P33", "P30"),
+    "P69": _part("P69", "GATE", "S11", "P10", "P31", "P32", "P33", "P30"),
+    "P70": _part("P70", "P1", "S11", "P16", "P17", "P52", "P54", "P56", "P68", "P69"),
+    "P71": _part("P71", "P1", "S11", "P67", "P70"),
+    "P72": _part("P72", "P1", "S11", "P70"),
+    "P73": _part("P73", "P1", "S11", "P72"),
+    "P74": _part("P74", "P1", "S11", "P72"),
+    "P75": _part("P75", "P1", "S11", "P74"),
+    "P76": _part("P76", "GATE", "S11", "P75"),
+    "P77": _part("P77", "P1", "S11", "P76"),
+    "P78": _part("P78", "P1", "S11", "P77"),
+    "P79": _part("P79", "P1", "S11", "P78"),
+    "P80": _part("P80", "LIVE", "S12", "P79"),
+    "P81": _part("P81", "LIVE", "S12", "P80"),
+    "P82": _part("P82", "LIVE", "S12", "P80"),
+    "P83": _part("P83", "LIVE", "S12", "P81", "P82"),
+    "P84": _part("P84", "LIVE", "S12", "P83"),
+}
 
 
 def order_key(pid: str) -> tuple[int, int]:
@@ -125,31 +167,55 @@ def order_key(pid: str) -> tuple[int, int]:
     return int(match.group(1)), 1 if match.group(2) else 0
 
 
-def _parse_declared_block(text: str) -> Declared | None:
-    """Extract the declared counts/critical paths from the validation section."""
+def graph_fingerprint(graph: dict[str, Part]) -> str:
+    """Deterministic sha256 over ID | tag | stage | sorted prerequisite edges.
+
+    Progress status and descriptive prose are deliberately excluded: ordinary
+    tracker updates never move the fingerprint; any roadmap change does.
+    """
+    lines = []
+    for pid in sorted(graph, key=order_key):
+        part = graph[pid]
+        edges = ",".join(sorted(part.deps, key=order_key))
+        lines.append(f"{pid}|{part.tag}|{part.stage}|{edges}")
+    return hashlib.sha256("\n".join(lines).encode("utf-8")).hexdigest()
+
+
+def parse_declared_block(text: str) -> tuple[Declared | None, list[str]]:
+    """Extract the mandatory declared validation block (missing/malformed = error)."""
+    errors: list[str] = []
     marker = "## Dependency validation"
     index = text.find(marker)
     if index == -1:
-        return None
+        return None, [
+            "declared validation block missing (mandatory): add the "
+            "'## Dependency validation' section with a ```text block"
+        ]
     section = text[index:]
     start = section.find("```")
-    if start == -1:
-        return None
-    end = section.find("```", start + 3)
-    if end == -1:
-        return None
+    end = section.find("```", start + 3) if start != -1 else -1
+    if start == -1 or end == -1:
+        return None, [
+            f"malformed declared validation block: fenced block not found under '{marker}'"
+        ]
     flat = " ".join(section[start + 3 : end].split())
-
     total_match = re.search(r"total parts: (\d+)", flat)
     tags_match = re.search(r"tags: P1=(\d+), GATE=(\d+), OPT=(\d+), LIVE=(\d+)", flat)
-    if total_match is None or tags_match is None:
-        return None
-    paths: dict[str, tuple[str, ...]] = {}
-    for name, _length, chain in DECLARED_PATH_RE.findall(flat):
-        paths[name] = tuple(PART_ID_RE.findall(chain))
+    path_matches = DECLARED_PATH_RE.findall(flat)
+    if total_match is None or tags_match is None or len(path_matches) != 2:
+        return None, [
+            "malformed declared validation block: expected 'total parts:', "
+            "'tags: P1=…, GATE=…, OPT=…, LIVE=…' and both critical-path lines"
+        ]
+    paths: dict[str, tuple[int, tuple[str, ...]]] = {
+        name: (int(length), tuple(PART_ID_RE.findall(chain)))
+        for name, length, chain in path_matches
+    }
     if "Phase-1" not in paths or "All-incl-live" not in paths:
-        return None
-    return Declared(
+        return None, [
+            "malformed declared validation block: missing Phase-1 or All-incl-live critical path"
+        ]
+    declared = Declared(
         total=int(total_match.group(1)),
         tags={
             "P1": int(tags_match.group(1)),
@@ -157,9 +223,12 @@ def _parse_declared_block(text: str) -> Declared | None:
             "OPT": int(tags_match.group(3)),
             "LIVE": int(tags_match.group(4)),
         },
-        phase1_path=paths["Phase-1"],
-        all_path=paths["All-incl-live"],
+        phase1_len=paths["Phase-1"][0],
+        phase1_path=paths["Phase-1"][1],
+        all_len=paths["All-incl-live"][0],
+        all_path=paths["All-incl-live"][1],
     )
+    return declared, errors
 
 
 def parse_backlog(text: str) -> tuple[dict[str, Part], list[str]]:
@@ -183,17 +252,18 @@ def parse_backlog(text: str) -> tuple[dict[str, Part], list[str]]:
             errors.append(f"duplicate part id: {pid}")
             continue
         if len(cells) not in (4, 5):
-            errors.append(f"{pid}: unexpected table row shape ({len(cells)} cells)")
+            errors.append(
+                f"{pid}: malformed part row ({len(cells)} cells; expected 4 for S12 or 5 otherwise)"
+            )
             continue
         part_text, deps_cell = cells[1], cells[2]
-        # The governance tag token must sit in the title area (first 60 chars);
-        # tag-like tokens inside the prose (e.g. referencing P57 `[OPT-R]`)
-        # must not retag the row.
-        tag_match = TAG_RE.search(part_text[:60])
+        # The governance tag token must sit in the title area; tag-like tokens
+        # inside the prose (e.g. referencing P57 `[OPT-R]`) must not retag a row.
+        tag_match = TAG_RE.search(part_text[:TAG_TITLE_WINDOW])
         if stage == "S12":
             tag = "LIVE"
         elif tag_match is not None:
-            tag = {"P1": "P1", "GATE": "GATE", "OPT-R": "OPT"}[tag_match.group(1)]
+            tag = TAG_TOKENS[tag_match.group(1)]
         else:
             tag = "P1"
         deps: list[str] = []
@@ -202,6 +272,9 @@ def parse_backlog(text: str) -> tuple[dict[str, Part], list[str]]:
             for dep in deps:
                 if PART_ID_RE.fullmatch(dep) is None:
                     errors.append(f"{pid}: malformed dependency id {dep!r}")
+            duplicates = sorted({d for d in deps if deps.count(d) > 1}, key=order_key)
+            for dep in duplicates:
+                errors.append(f"{pid}: duplicate prerequisite {dep}")
         parts[pid] = Part(pid=pid, tag=tag, deps=tuple(deps), stage=stage)
     return parts, errors
 
@@ -232,8 +305,10 @@ def topo_order(parts: dict[str, Part]) -> tuple[list[str], list[str]]:
 def longest_path(parts: dict[str, Part], subset: set[str]) -> tuple[int, tuple[str, ...]]:
     """Longest dependency chain within `subset` (deterministic tie-break:
     first maximal-depth predecessor in the part's own dependency order)."""
+    if not subset:
+        return 0, ()
     order, remaining = topo_order({pid: parts[pid] for pid in subset})
-    if remaining:
+    if remaining:  # pragma: no cover - validate_backlog skips cyclic graphs
         raise ValueError("cannot compute longest path over a cyclic subset")
     depth: dict[str, int] = {}
     parent: dict[str, str | None] = {}
@@ -256,11 +331,37 @@ def longest_path(parts: dict[str, Part], subset: set[str]) -> tuple[int, tuple[s
 
 def validate_backlog(
     parts: dict[str, Part],
+    approved: dict[str, Part],
     declared: Declared | None,
-    expected: Expected,
+    declared_errors: list[str],
 ) -> list[str]:
-    """Full validation. Returns the list of error strings (empty = consistent)."""
-    errors: list[str] = []
+    """Full validation against the approved manifest. Returns error strings."""
+    errors: list[str] = list(declared_errors)
+    if not parts:
+        errors.append("backlog contains no parts")
+        return errors
+
+    # Exact structural match against the approved manifest.
+    for pid in sorted(approved, key=order_key):
+        if pid not in parts:
+            errors.append(f"approved part {pid} missing from the backlog")
+    for pid in sorted(set(parts) - set(approved), key=order_key):
+        errors.append(f"{pid} is not in the approved manifest (unauthorized part)")
+    for pid in sorted(set(parts) & set(approved), key=order_key):
+        found, want = parts[pid], approved[pid]
+        if found.tag != want.tag:
+            errors.append(f"{pid}: governance tag {found.tag} != approved {want.tag}")
+        if found.stage != want.stage:
+            errors.append(f"{pid}: stage {found.stage} != approved {want.stage}")
+        found_deps, want_deps = set(found.deps), set(want.deps)
+        if found_deps != want_deps:
+            missing = sorted(want_deps - found_deps, key=order_key)
+            extra = sorted(found_deps - want_deps, key=order_key)
+            errors.append(
+                f"{pid}: dependency set differs from the approved manifest "
+                f"(missing: {', '.join(missing) or 'none'}; "
+                f"unexpected: {', '.join(extra) or 'none'})"
+            )
 
     for part in parts.values():
         for dep in part.deps:
@@ -280,66 +381,41 @@ def validate_backlog(
     for part in parts.values():
         if part.tag in MANDATORY_TAGS:
             for dep in part.deps:
-                dep_tag = parts[dep].tag if dep in parts else None
-                if dep_tag == "OPT":
+                if dep in parts and parts[dep].tag == "OPT":
                     errors.append(f"{part.pid} ({part.tag}) depends on optional part {dep}")
 
     computed_tags = {"P1": 0, "GATE": 0, "OPT": 0, "LIVE": 0}
     for part in parts.values():
         computed_tags[part.tag] += 1
-    computed_total = len(parts)
-    if computed_total != expected.total:
-        errors.append(
-            f"part count {computed_total} != approved {expected.total} "
-            "(update Expected only through an authorized re-plan PR)"
-        )
-    for tag in ("P1", "GATE", "OPT", "LIVE"):
-        if computed_tags[tag] != expected.tags[tag]:
-            errors.append(f"{tag} count {computed_tags[tag]} != approved {expected.tags[tag]}")
     if declared is not None:
-        if computed_total != declared.total:
+        if len(parts) != declared.total:
             errors.append(
-                f"part count {computed_total} != declared {declared.total} "
+                f"part count {len(parts)} != declared {declared.total} "
                 "(the document's validation block is stale)"
             )
         for tag in ("P1", "GATE", "OPT", "LIVE"):
             if computed_tags[tag] != declared.tags[tag]:
                 errors.append(f"{tag} count {computed_tags[tag]} != declared {declared.tags[tag]}")
 
+    if cyclic or declared is None:
+        return errors  # critical paths undefined (cycle) or nothing declared
+
     phase1 = {pid for pid, part in parts.items() if part.tag != "LIVE"}
-    if cyclic:
-        # A cyclic graph has no critical path; the cycle error above is the
-        # actionable finding. Skip path computation and declared-path checks.
-        return errors
     phase1_len, phase1_chain = longest_path(parts, phase1)
     all_len, all_chain = longest_path(parts, set(parts))
-    for label, computed_len, computed_chain, expected_len, expected_chain, declared_path in (
-        (
-            "Phase-1",
-            phase1_len,
-            phase1_chain,
-            len(expected.phase1_path),
-            expected.phase1_path,
-            declared.phase1_path if declared else None,
-        ),
-        (
-            "All-incl-live",
-            all_len,
-            all_chain,
-            len(expected.all_path),
-            expected.all_path,
-            declared.all_path if declared else None,
-        ),
+    for label, computed_len, computed_chain, declared_len, declared_chain in (
+        ("Phase-1", phase1_len, phase1_chain, declared.phase1_len, declared.phase1_path),
+        ("All-incl-live", all_len, all_chain, declared.all_len, declared.all_path),
     ):
-        if computed_len != expected_len or computed_chain != expected_chain:
+        if declared_len != len(declared_chain):
             errors.append(
-                f"{label} critical path drifted from the approved graph: computed "
-                f"{computed_len} parts {' -> '.join(computed_chain)}"
+                f"declared {label} critical path length ({declared_len}) does not "
+                f"match its own declared chain ({len(declared_chain)} parts)"
             )
-        if declared_path is not None and declared_path != computed_chain:
+        if declared_chain != computed_chain:
             errors.append(
-                f"{label} critical path in the document does not match the computed "
-                f"graph (declared {' -> '.join(declared_path)})"
+                f"declared {label} critical path does not match the computed graph "
+                f"(computed {computed_len} parts: {' -> '.join(computed_chain)})"
             )
     return errors
 
@@ -351,17 +427,23 @@ def main(argv: list[str]) -> int:
     except OSError as exc:
         print(f"cannot read {path}: {exc}", file=sys.stderr)
         return 2
-    parts, parse_errors = parse_backlog(text)
-    declared = _parse_declared_block(text)
-    errors = parse_errors + validate_backlog(parts, declared, STANDARD_EXPECTED)
+    parts, errors = parse_backlog(text)
+    declared, declared_errors = parse_declared_block(text)
+    errors += validate_backlog(parts, APPROVED_GRAPH, declared, declared_errors)
+    if errors:
+        print(f"backlog: {path}")
+        print(f"VALIDATION FAILED with {len(errors)} error(s):")
+        for error in errors:
+            print(f"  ERROR: {error}")
+        return 1
     computed_tags = {"P1": 0, "GATE": 0, "OPT": 0, "LIVE": 0}
     for part in parts.values():
         computed_tags[part.tag] += 1
-    phase1_len, phase1_chain = longest_path(
-        parts, {pid for pid, part in parts.items() if part.tag != "LIVE"}
-    )
+    phase1 = {pid for pid, part in parts.items() if part.tag != "LIVE"}
+    phase1_len, phase1_chain = longest_path(parts, phase1)
     all_len, all_chain = longest_path(parts, set(parts))
     print(f"backlog: {path}")
+    print(f"approved-graph fingerprint: {graph_fingerprint(APPROVED_GRAPH)}")
     print(
         f"parts: {len(parts)} | tags: P1={computed_tags['P1']}, "
         f"GATE={computed_tags['GATE']}, OPT={computed_tags['OPT']}, "
@@ -369,14 +451,10 @@ def main(argv: list[str]) -> int:
     )
     print(f"phase-1 critical path ({phase1_len} parts): {' -> '.join(phase1_chain)}")
     print(f"all-incl-live critical path ({all_len} parts): {' -> '.join(all_chain)}")
-    if errors:
-        print(f"VALIDATION FAILED with {len(errors)} error(s):")
-        for error in errors:
-            print(f"  ERROR: {error}")
-        return 1
     print(
-        "VALIDATION OK: unique ids, existing earlier-only deps, acyclic, "
-        "no mandatory->optional deps, counts and critical paths as approved"
+        "VALIDATION OK: unique ids, existing earlier-only acyclic deps, no "
+        "duplicate or mandatory->optional prerequisites, exact match with the "
+        "approved manifest, declared block consistent"
     )
     return 0
 

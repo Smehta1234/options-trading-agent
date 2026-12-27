@@ -56,11 +56,17 @@ All-incl-live critical path (25 parts): P01 → P01b → P02 → P20 → P22 →
 
 Validation runs in CI (inside the required `governance` job) via
 `python3 scripts/backlog_validator.py docs/TASK_BACKLOG.md`, which parses this
-document and cross-checks the block above against the computed graph; positive and
-negative unit tests live in `tests/py/test_backlog_validator.py`. When several
-chains share the maximum length (a genuine tie exists after the P01b insertion),
-the canonical chain is the validator's deterministic choice: first maximal-depth
-predecessor in each part's dependency-list order.
+document and validates it against the canonical approved manifest
+(`APPROVED_GRAPH` in the validator: every part ID, governance tag, stage and
+prerequisite edge, bound by a deterministic sha256 fingerprint) and cross-checks
+the mandatory block above (counts; declared path lengths vs declared chains vs
+computed chains). Positive and negative unit tests live in
+`tests/py/test_backlog_validator.py`. Progress-status and prose edits never move
+the fingerprint; any roadmap change requires an explicitly reviewed amendment PR
+updating this document and the manifest together. When several chains share the
+maximum length (a genuine tie exists after the P01b insertion), the canonical
+chain is the validator's deterministic choice: first maximal-depth predecessor in
+each part's dependency-list order.
 
 ## Phase 1 exit criteria (P79)
 
