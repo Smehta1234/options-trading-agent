@@ -125,8 +125,9 @@ reward_points = scaling_factor * net_equity_change / fixed_reference_capital
 
 Financial rewards are computed from **non-overlapping changes in consolidated marked-
 to-market INR portfolio equity** between deterministic checkpoints, after all costs
-(including FX conversion costs), excluding deposits/withdrawals. Checkpoint taxonomy
-(decision A-34):
+(including FX conversion costs), excluding deposits/withdrawals and signed non-reward
+bookkeeping corrections (an explicit `− corrections_t` formula term — see
+[REWARD_DESIGN.md](REWARD_DESIGN.md)). Checkpoint taxonomy (decision A-34):
 
 1. **Periodic accounting checkpoints** — each deterministic decision interval per
    market session.

@@ -22,7 +22,7 @@
 
 | Failure | Detection | New entries | Exits | Recovery |
 |---|---|---|---|---|
-| Stale market data (either market) | freshness check per instrument | blocked (affected instrument; other market continues) | validated exits, conservative pricing | resume on fresh data |
+| Stale market data (either market) | freshness check per instrument | affected instrument blocked; **the other market continues only if authoritative consolidated portfolio state, valid FX valuations and shared risk dependencies (journal, capital reservation, risk-engine inputs) remain sufficiently valid — otherwise new exposure is blocked globally** (same condition as the market-outage row) | validated risk-reducing exits, conservative pricing | resume on fresh data |
 | Stale risk-FX reference | staleness bound vs pinned source | **new USD exposure blocked** | validated exits; marks conservative + flagged | resume on fresh mark |
 | Accounting-FX reference unavailable | missing pinned daily rate | conservative marks + flag; new currency exposure blocked | validated exits | resume when published; availability timestamp recorded |
 | One market's feed outage | stream/socket health | that market's entries blocked; **the other market continues only if authoritative consolidated portfolio state, valid FX valuations and shared risk dependencies (journal, capital reservation, risk-engine inputs) remain sufficiently valid — otherwise new exposure is blocked globally**; cross-market signals depending on the stale side suspended | validated risk-reducing exits preserved where safely possible | per-outage runbook |

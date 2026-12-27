@@ -24,9 +24,16 @@ source of financial reward: non-overlapping changes in consolidated marked-to-ma
 INR portfolio equity between deterministic checkpoints.
 
 ```
-reward_t = scaling_factor * (E_t − E_{t−1} − deposits_t + withdrawals_t)
+reward_t = scaling_factor * (E_t − E_{t−1} − deposits_t + withdrawals_t − corrections_t)
            / fixed_reference_capital
 ```
+
+- `deposits_t` / `withdrawals_t` — signed external capital flows inside the interval.
+- `corrections_t` — **signed sum of non-reward `CorrectionEvent`s finalized inside the
+  interval** (positive = equity-increasing correction such as a fee refund, excluded;
+  negative = an erroneous credit being removed, restored to the reward basis).
+- Deposits, withdrawals and corrections move equity; only the economic remainder
+  earns reward.
 
 ### Checkpoint taxonomy (A-34)
 
@@ -56,7 +63,7 @@ fresher marks and fails closed independently.
   moves, trade costs, FX-reference moves, corporate-action value — drives reward.
   **Bookkeeping corrections** (broker error corrections, mis-posted fills, mis-billed
   fees, data fixes) are journaled as `CorrectionEvent`s and **excluded from canonical
-  financial reward**:
+  financial reward through the explicit `− corrections_t` formula term** (above):
   - a correction finalized inside the current checkpoint interval adjusts equity but
     **not** that interval's reward delta (worked example below);
   - a correction affecting an already-finalized checkpoint never rewrites canonical
@@ -116,7 +123,10 @@ refund is journaled as a `CorrectionEvent` (non-reward):
 Reconciliation: cumulative reward +27.95 = economic net change ₹2,795 ÷ 100 ✓; final
 equity 10,52,915 = 10,00,000 + 2,795 (economic) + 120 (correction) + 50,000 (deposit)
 ✓ — exact, no double-counting: the correction moves equity but appears in exactly one
-place (the excluded-flows line), never inside a reward delta. Drawdown is measured on
+place (the excluded-flows line), never inside a reward delta. Formula application at
+the T+2 checkpoint: raw interval change 10,00,300 → 10,02,915 = +2,615;
+reward = 10,000 × (2,615 − deposits 0 + withdrawals 0 − corrections 120) ÷ 10,00,000
+= +24.95 ✓. Drawdown is measured on
 the curve without the +120 and without the +50,000, so neither can flatter or worsen
 the penalty. Had the correction fixed an error inside an already-finalized checkpoint
 (e.g. the T+1 −2,100 was later found mis-posted), the canonical record keeps −21.00
