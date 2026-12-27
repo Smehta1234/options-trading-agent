@@ -15,7 +15,7 @@ This is a personal repository. If you find a security issue, open a GitHub issue
   SSH private keys, tokens, or sensitive financial data. This applies to code,
   issues, PRs, commit messages, logs and docs alike.
 - CI: least-privilege workflow permissions, no `pull_request_target`, third-party
-  actions pinned to commit SHAs, secret scanning planned in M1.T1.S4.
+  actions pinned to commit SHAs, secret scanning in CI since PR #7.
 - Workflow confirmations (e.g. `CONFIRM-DISPATCH`) are accidental-operation guards,
   **not** authentication or authorization.
 - Untrusted input (news, LLM output) is isolated from system instructions; the LLM has

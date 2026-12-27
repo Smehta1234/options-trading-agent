@@ -22,7 +22,7 @@ storage and runtime state are separate per environment — nothing is shared.
 
 The environments are **configuration only for now**: the M0 workflows do not
 reference them (so no deployment records exist), and they will only gate real
-deployments after the M7-prep wiring is authorized.
+deployments after the authorized deployment wiring (P75/P76) exists.
 
 ### Deployment reviewers
 
@@ -76,8 +76,8 @@ recorded with its lineage:
 - configuration version.
 
 An artifact whose lineage is incomplete is not deployable. No artifact registry
-is provisioned in M0; this requirement is recorded so the M2+ build pipeline
-and the M7-prep deployment wiring implement it from the start.
+is provisioned in M0; this requirement is recorded so the build pipeline
+and the authorized deployment wiring (P75/P76) implement it from the start.
 
 ## Deployment authorization
 
@@ -94,8 +94,10 @@ Future real deployment authorization must verify, before executing:
 
 This is deliberately **not implemented in M0** (no speculative authorization
 infrastructure). Deploying PROD also never activates live trading: LIVE mode
-stays disabled throughout Phase 1 and requires a separate owner-created
-configuration.
+stays disabled throughout Phase 1 and requires separate, explicit per-part owner
+authorization (Stage S12, parts P80–P84). No real-money execution-safety smoke test
+(P83) may run without a separate, explicit, narrowly scoped owner authorization;
+until then, execution-safety testing stays simulated or sandboxed.
 
 ## Rollback and financial state
 
@@ -128,7 +130,8 @@ leaves trading state untouched (which in Phase 1 means: simulation only).
 - Deployment workflows run only on protected branches or manual dispatch and can
   never bypass branch protection (rulesets are repository-level).
 - Concurrency groups (`cd-stub-*` today) prevent conflicting simultaneous
-  pipeline runs; real deployment groups will replace them at M7-prep.
+  pipeline runs; real deployment groups will replace them when the authorized
+  deployment wiring (P75/P76) lands.
 
 ## M1 CI follow-ups (recorded requirements)
 

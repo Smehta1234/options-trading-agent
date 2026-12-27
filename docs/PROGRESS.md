@@ -1,6 +1,25 @@
 # Progress Log
 
-> Dated narrative. Canonical subtask status: [TASK_BACKLOG.md](TASK_BACKLOG.md).
+> Dated narrative. Canonical part status: [TASK_BACKLOG.md](TASK_BACKLOG.md).
+> Entries before 2026-12-27 use options-era milestone identifiers (historical record;
+> see the supersession map in TASK_BACKLOG).
+
+## 2026-12-27 — Project pivot; P01 architecture revision
+
+- **Pivot approved** (owner + principal architect; decision A-29): options trading out
+  of initial scope → Autonomous Global Stock Trading Agent (India NSE/BSE + US
+  NYSE/NASDAQ equities), long-only cash-funded, two autonomous agents + shared
+  intelligence, multi-day holding allowed (A-32 supersedes A-02/force-flat).
+- Architecture discussed and reviewed across three rounds (2026-12-26 discussion
+  report; 2026-12-27 review response + resolution report). Backlog re-planned:
+  **87 parts** (73 mandatory, 6 decision-gated, 3 optional, 5 future live; A-36),
+  dependency-graph validated programmatically (no errors; Phase-1 critical path 21
+  parts).
+- **P01** (docs-only architecture revision, branch `docs/p01-architecture-revision`):
+  all authoritative docs revised; provider/data feasibility annex included
+  (investigation only); reward worked example corrected (1 pt per ₹100; INR+USD
+  reconciliation); delivery-semantics corrections (A-35); supersession of options-era
+  decisions recorded.
 
 ## 2026-11-28 — M0 complete; M1 started
 
@@ -21,20 +40,23 @@
 
 ## Current
 
-- **Milestone:** M1 — Engineering Foundation.
-- **Subtask:** M1.T1.S1 — Project charter, repository foundation and governance docs —
-  IN_PROGRESS (issue #4, branch `docs/m1-t1-s1-project-foundation`).
-- Next pending: M1.T1.S2 (C++ build foundation), M1.T1.S3 (Python foundation),
-  M1.T1.S4 (CI + security checks), then M1.T2 value types and contracts.
+- **Stage:** S1 — Architecture revision. **Part:** P01 — IN_REVIEW (branch
+  `docs/p01-architecture-revision`; PR #8; architect review R1–R8 resolved in-PR).
+- Next pending: **P01b — the single final pre-implementation PR** (validator + CI +
+  governance residue, review R8); implementation begins at P02 only after P01b is
+  merged and NP-verified. No further standalone planning PRs.
 
 ## 2026-11-28 — M1.T1 combined infrastructure (S2+S3+S4)
 
 - Issue #4 closed after PR #5 merge + NP validation (governance CI green on `np` at
   `3b8bb0d`).
-- **In progress:** combined M1.T1.S2+S3+S4 on `feat/m1-t1-engineering-foundation`
-  (parent issue #6; owner-approved single-PR exception, A-24): C++20 CMake presets +
-  GoogleTest v1.17.0 + sanitizer profiles; uv/Python 3.12 + pytest/ruff/mypy-strict;
-  CI extension (build, sanitizers, quality, tests, actionlint, shellcheck, gitleaks).
+- **Merged and NP-validated:** combined M1.T1.S2+S3+S4 via **PR #7** (branch
+  `feat/m1-t1-engineering-foundation`, squash head `759750b`, merge commit `1c19a6f`
+  on `np`; parent issue #6; owner-approved single-PR exception, A-24): C++20 CMake
+  presets + GoogleTest v1.17.0 + sanitizer profiles; uv/Python 3.12 +
+  pytest/ruff/mypy-strict; CI extension to 8 jobs (build, sanitizers, quality, tests,
+  integration smoke, workflow validation, secret scanning, governance). CI green on
+  `np` at `1c19a6f` (verified 2026-12-27).
 - Dependency index isolation enforced project-locally (A-28); verification via
   `scripts/check_python_env.sh`.
 - Commit identity switched to repo-local GitHub noreply (A-26).

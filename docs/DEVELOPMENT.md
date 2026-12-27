@@ -1,7 +1,8 @@
 # Development governance
 
 `main` is PROD; `np` is non-production. Create feature branches from `np`, open PRs into `np`, and promote validated changes via release PR from `np` to `main`. No direct implementation pushes to either long-lived branch. Claude implements and addresses review findings; ChatGPT reviews; the owner merges. If both tools use the owner's identity, reviews are not independent GitHub approvals. Never bypass required checks. Prefer squash for feature PRs and merge commits for release PRs to preserve ancestry. P0/P1 findings block merging. CI runs governance plus application validation (C++ builds/tests/sanitizers, Python
-quality/tests, workflow validation, secret scanning) since M1.T1.S4. No deployment or
+quality/tests, workflow validation, secret scanning) since PR #7 (merged
+2026-11-28, NP-validated). No deployment or
 real-money trading in Phase 1. Deployment credentials and VPS provisioning are
 deferred. NP and PROD must use separate credentials and state. Production deployment
 and live activation are separate explicit owner decisions.
@@ -94,5 +95,9 @@ suppression is used.
   optional and not a CI gate (tool behaviour not yet validated as required).
 - Python: ruff format is the formatter; mypy strict on `intel/`, `research/`,
   `learning/`, `tests/py`.
+- Backlog integrity: the [TASK_BACKLOG.md](TASK_BACKLOG.md) dependency graph
+  (topological order, strict ordering, no mandatory→optional dependencies) is
+  validated by a temporary local procedure until **P01b** — the single final
+  pre-implementation PR — adds the repository script and CI job.
 - Warnings-as-errors apply to first-party targets only; third-party deps keep their
   own settings.
