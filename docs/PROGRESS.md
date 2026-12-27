@@ -4,6 +4,21 @@
 > Entries before 2026-12-27 use options-era milestone identifiers (historical record;
 > see the supersession map in TASK_BACKLOG).
 
+## 2026-12-27 — P01 merged; P01b pre-implementation setup
+
+- **P01 COMPLETED:** docs-only architecture revision merged to `np` (PR #8, merge
+  commit `ffd90ab`); NP validation green (CI + NP CD stub `success` on `ffd90ab`).
+  All three review rounds resolved in-PR; `docs/PROVIDER_ANNEX.md` added with
+  retrieved authoritative evidence (SEC EDGAR, FINRA settled-funds/T+1, RBI daily
+  reference rate) and provisional labels elsewhere.
+- **P01b IN_PROGRESS** (branch `chore/p01b-pre-implementation`): backlog dependency
+  validator (`scripts/backlog_validator.py`) with positive/negative pytest coverage,
+  integrated into the required `governance` CI job (no new required-check name);
+  validator caught and fixed a real tie in the all-inclusive critical path (P01b
+  insertion made the P54 route equal-length to the P68 route — canonical chain
+  updated deterministically); governance residue: pyproject description de-optioned,
+  stale references swept, required-checks configuration list prepared for the owner.
+
 ## 2026-12-27 — Project pivot; P01 architecture revision
 
 - **Pivot approved** (owner + principal architect; decision A-29): options trading out
@@ -40,11 +55,10 @@
 
 ## Current
 
-- **Stage:** S1 — Architecture revision. **Part:** P01 — IN_REVIEW (branch
-  `docs/p01-architecture-revision`; PR #8; architect review R1–R8 resolved in-PR).
-- Next pending: **P01b — the single final pre-implementation PR** (validator + CI +
-  governance residue, review R8); implementation begins at P02 only after P01b is
-  merged and NP-verified. No further standalone planning PRs.
+- **Stage:** S1 — Architecture revision (P01 COMPLETED). **Part:** P01b — IN_REVIEW
+  (branch `chore/p01b-pre-implementation`) — the single final pre-implementation PR.
+- Next pending: **P02 — Multi-currency domain value types** (first application
+  part), only after P01b is merged and NP-verified, on explicit authorization.
 
 ## 2026-11-28 — M1.T1 combined infrastructure (S2+S3+S4)
 

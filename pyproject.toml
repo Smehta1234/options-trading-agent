@@ -1,7 +1,7 @@
 [project]
 name = "agota"
 version = "0.1.0"
-description = "Autonomous options trading agent - Python packages (intel, research, learning)"
+description = "Autonomous global stock trading agent - Python packages (intel, research, learning)"
 requires-python = ">=3.12"
 dependencies = []
 
