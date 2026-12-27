@@ -251,9 +251,14 @@ def parse_backlog(text: str) -> tuple[dict[str, Part], list[str]]:
         if pid in parts:
             errors.append(f"duplicate part id: {pid}")
             continue
-        if len(cells) not in (4, 5):
+        # Stage-specific table shape: S12 rows carry 4 columns (no estimate
+        # column); every other stage carries exactly 5. A row with the wrong
+        # shape for its stage is rejected outright — it cannot be interpreted
+        # unambiguously.
+        allowed = 4 if stage == "S12" else 5
+        if len(cells) != allowed:
             errors.append(
-                f"{pid}: malformed part row ({len(cells)} cells; expected 4 for S12 or 5 otherwise)"
+                f"{pid}: malformed part row ({len(cells)} cells; expected {allowed} in {stage})"
             )
             continue
         part_text, deps_cell = cells[1], cells[2]
@@ -268,10 +273,15 @@ def parse_backlog(text: str) -> tuple[dict[str, Part], list[str]]:
             tag = "P1"
         deps: list[str] = []
         if deps_cell not in ("", "—", "-"):
-            deps = [dep.strip() for dep in deps_cell.split(",")]
-            for dep in deps:
+            for dep in (d.strip() for d in deps_cell.split(",")):
                 if PART_ID_RE.fullmatch(dep) is None:
-                    errors.append(f"{pid}: malformed dependency id {dep!r}")
+                    # Malformed IDs are reported AND excluded: they must never
+                    # reach the graph (order_key would raise on them).
+                    errors.append(
+                        f"{pid}: malformed dependency id {dep!r} (must match P<number>[letter])"
+                    )
+                else:
+                    deps.append(dep)
             duplicates = sorted({d for d in deps if deps.count(d) > 1}, key=order_key)
             for dep in duplicates:
                 errors.append(f"{pid}: duplicate prerequisite {dep}")

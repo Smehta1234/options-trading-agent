@@ -137,11 +137,19 @@ def test_duplicate_prerequisite_detected() -> None:
 def test_malformed_part_row_detected() -> None:
     # A 6-cell row has no valid shape at all.
     rows6 = "| P01 | A `[P1]` | — | 100 | PLANNED | extra |\n"
-    assert any("malformed part row (6 cells" in e for e in _run(_md(rows6)))
-    # A 4-cell row outside S12 parses as S12-shaped, but its dependency cell
-    # ("100") is not a valid part ID and must be flagged.
+    assert any("malformed part row (6 cells; expected 5 in S1)" in e for e in _run(_md(rows6)))
+    # A 4-cell row outside S12 has the wrong shape for its stage and is
+    # rejected outright (it must not be reinterpreted as an S12 row).
     rows4 = "| P01 | A `[P1]` | 100 | PLANNED |\n"
-    assert any("malformed dependency id '100'" in e for e in _run(_md(rows4)))
+    errors = _run(_md(rows4))
+    assert any("malformed part row (4 cells; expected 5 in S1)" in e for e in errors)
+
+
+def test_s12_four_column_rows_remain_valid() -> None:
+    rows = "| P80 | Live authorization `[GATE]` | P79 | PLANNED |\n"
+    parts, errors = _v.parse_backlog(_md(rows, stage="S12"))
+    assert errors == []
+    assert parts["P80"].tag == "LIVE" and parts["P80"].deps == ("P79",)
 
 
 def test_malformed_dependency_token_detected() -> None:
@@ -355,3 +363,49 @@ def test_longest_path_prefers_longest_chain() -> None:
     assert length == 3
     assert chain == ("P01", "P02", "P03")
     assert _v.longest_path(parts, set()) == (0, ())
+
+
+# ---------- negative: final-review regressions (CLI, real backlog) ----------
+
+
+def test_cli_malformed_dependency_id_fails_without_traceback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = _REAL_BACKLOG.read_text(encoding="utf-8").replace(
+        "| P16, P17, P52, P54, P56, P68, P69 | 700–1,000 | PLANNED |",
+        "| P16, INVALID, P52, P54, P56, P68, P69 | 700–1,000 | PLANNED |",
+    )
+    assert text != _REAL_BACKLOG.read_text(encoding="utf-8"), "mutation did not apply"
+    broken = tmp_path / "invalid-dep.md"
+    broken.write_text(text, encoding="utf-8")
+    exit_code = _v.main(["backlog_validator", str(broken)])
+    out = capsys.readouterr().out
+    assert exit_code == 1
+    assert "malformed dependency id 'INVALID' (must match P<number>[letter])" in out
+    assert "Traceback" not in out and "ValueError" not in out
+
+
+def test_cli_missing_status_column_fails_without_traceback(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    text = _REAL_BACKLOG.read_text(encoding="utf-8").replace(
+        "| P16, P17, P52, P54, P56, P68, P69 | 700–1,000 | PLANNED |",
+        "| P16, P17, P52, P54, P56, P68, P69 | 700–1,000 |",
+    )
+    assert text != _REAL_BACKLOG.read_text(encoding="utf-8"), "mutation did not apply"
+    broken = tmp_path / "no-status.md"
+    broken.write_text(text, encoding="utf-8")
+    exit_code = _v.main(["backlog_validator", str(broken)])
+    out = capsys.readouterr().out
+    assert exit_code == 1
+    assert "malformed part row (4 cells; expected 5 in S11)" in out
+    assert "Traceback" not in out
+
+
+def test_cli_real_backlog_still_ok_after_shape_hardening(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    exit_code = _v.main(["backlog_validator", str(_REAL_BACKLOG)])
+    out = capsys.readouterr().out
+    assert exit_code == 0
+    assert "VALIDATION OK" in out
