@@ -77,6 +77,7 @@ Full command reference: [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md).
 | [docs/FAILURE_HANDLING.md](docs/FAILURE_HANDLING.md) | failure matrix + recovery |
 | [docs/DATA_CONTRACTS.md](docs/DATA_CONTRACTS.md) | event/message contracts |
 | [docs/CD_PROCESS.md](docs/CD_PROCESS.md) | environments, promotion, rollback, secrets |
+| [docs/PROVIDER_ANNEX.md](docs/PROVIDER_ANNEX.md) | data/provider feasibility annex (verified vs unverified) |
 | [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md) | branch workflow + governance |
 | [docs/KNOWN_ISSUES.md](docs/KNOWN_ISSUES.md) | open issues |
 | [SECURITY.md](SECURITY.md) | security policy + reporting |

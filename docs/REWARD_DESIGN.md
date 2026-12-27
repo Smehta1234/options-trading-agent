@@ -52,11 +52,20 @@ fresher marks and fails closed independently.
   its drawdown extension is attributed there.
 - **Stale valuations:** marked conservatively and flagged; stale risk-FX blocks new
   currency exposure but never blocks validated exits.
-- **Accounting corrections** (broker corrections, corporate-action adjustments):
-  journaled `CorrectionEvent`s, flagged non-reward where external; a correction that
-  alters a past checkpoint's equity adjusts the **current** interval's delta — history
-  is never rewritten and deltas stay non-overlapping.
-- **Deposits/withdrawals** change equity without generating reward or penalty.
+- **Accounting corrections vs economic P&L (A-34):** genuine economic P&L — market
+  moves, trade costs, FX-reference moves, corporate-action value — drives reward.
+  **Bookkeeping corrections** (broker error corrections, mis-posted fills, mis-billed
+  fees, data fixes) are journaled as `CorrectionEvent`s and **excluded from canonical
+  financial reward**:
+  - a correction finalized inside the current checkpoint interval adjusts equity but
+    **not** that interval's reward delta (worked example below);
+  - a correction affecting an already-finalized checkpoint never rewrites canonical
+    history: the canonical view keeps the original delta and excludes the correction;
+    the offline recomputation pipeline may additionally produce a **restated view**
+    in which the erroneous component is replaced. Both views reconcile exactly, and
+    the correction is counted in exactly one view — never both, never neither.
+- **Deposits/withdrawals** change equity without generating reward or penalty, and
+  are likewise excluded from penalty baselines (below).
 - **Every action participates through this accounting:** BUY, SELL, HOLD, REDUCE —
   and STAY_FLAT (a flat portfolio with no market-facing equity change yields zero by
   construction). Rejected proposals earn no fabricated P&L; a violation penalty may
@@ -91,11 +100,37 @@ FX attribution (diagnostic, not a separate reward): checkpoint 4's +24.95 is ful
 FX-attributed; checkpoints 1–3 carry zero FX attribution. Attribution explains reward,
 never alters it.
 
+### Worked correction example (continues the table above)
+
+During the T+2 interval, before its checkpoint finalizes, the broker refunds ₹120 of
+fees mis-billed on the T India trade — a bookkeeping error, not economic P&L. The
+refund is journaled as a `CorrectionEvent` (non-reward):
+
+| Item | Equity effect (₹) | Reward effect |
+|---|---:|---|
+| T+2 economic delta (FX re-mark) | +2,495 | +24.95 |
+| T+2 correction (fee refund) | +120 | **0 — excluded** |
+| T+2 checkpoint equity | 10,02,915 | cumulative stays **+27.95** |
+| after ₹50,000 deposit (excluded) | 10,52,915 | +27.95 |
+
+Reconciliation: cumulative reward +27.95 = economic net change ₹2,795 ÷ 100 ✓; final
+equity 10,52,915 = 10,00,000 + 2,795 (economic) + 120 (correction) + 50,000 (deposit)
+✓ — exact, no double-counting: the correction moves equity but appears in exactly one
+place (the excluded-flows line), never inside a reward delta. Drawdown is measured on
+the curve without the +120 and without the +50,000, so neither can flatter or worsen
+the penalty. Had the correction fixed an error inside an already-finalized checkpoint
+(e.g. the T+1 −2,100 was later found mis-posted), the canonical record keeps −21.00
+and excludes the fix; the restated view (research recomputation) replaces the
+erroneous component — both views reconcile, the correction counted in exactly one.
+
 ## Penalties (separate terms, explicit timing)
 
 - **Incremental drawdown penalty** — at global daily checkpoints: only new
   peak-to-trough extensions of the consolidated equity curve, attributed to the
-  checkpoint that spans them (including weekend gaps).
+  checkpoint that spans them (including weekend gaps). The penalty is computed on the
+  **flow-adjusted, correction-excluded curve** — external deposits cannot mask a live
+  drawdown and withdrawals cannot fabricate one; bookkeeping corrections never move
+  the penalty baseline.
 - **Excessive exposure penalty** — per checkpoint interval in which exposure exceeded
   the soft cap.
 - **Hard-limit violation penalty** — at rejection time, for attempted violations only

@@ -21,7 +21,7 @@ never committed, never referenced by path in docs or issues.
 - **Challenge incorrect decisions** — from the owner, from ChatGPT's reviews, or from
   these docs. If a technically superior alternative exists, propose it with reasoning
   and trade-offs instead of silently complying. Record disagreements explicitly.
-- After merge: validate the combined `np` branch before marking a subtask COMPLETED.
+- After merge: validate the combined `np` branch before marking a part COMPLETED.
 
 ## Engineering standards
 

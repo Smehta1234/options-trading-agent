@@ -19,17 +19,18 @@ flowchart LR
         MD2["marketdata: US feed"] --> VAL
         VAL --> LOOP["deterministic event loop"]
         LOOP --> ACCT["portfolio accounting: INR+USD positions, cash, corporate actions, T+1 settlement"]
-        LOOP --> RISK["risk engine (default-deny)"]
-        LOOP --> OMS["OMS + execution (idempotent)"]
-        OMS --> BRK["broker adapters: sim → paper → live (authorized only)"]
         ACCT --> RWD["reward engine: checkpoint-based, INR-consolidated"]
+        LOOP --> STRAT["baseline strategies"]
         LOOP --> JRN[("event journal - single durable authority")]
         ACCT --> JRN
         RWD --> JRN
+        RISK["risk engine (default-deny)"] -->|"rejection + reason (journaled)"| JRN
+        RISK -->|"approved order intent"| OMS["OMS + execution (idempotent)"]
+        OMS --> BRK["broker adapters: sim → paper → live (authorized only)"]
     end
     FXR["risk FX marks (freshest validated, fail-closed)"] --> RISK
     subgraph INT["Python intelligence - advisory, async"]
-        IA["India agent"] 
+        IA["India agent"]
         UA["US agent"]
         EXCH["shared intelligence exchange (structured events)"]
         GPM["global portfolio manager (per-market budgets, priority)"]
@@ -38,20 +39,27 @@ flowchart LR
     SIG --> UA
     IA <--> EXCH
     UA <--> EXCH
-    IA --> GPM
-    UA --> GPM
-    GPM -->|"acked proposals"| GW["gateway"] --> RISK
-    LOOP -->|"PUB: bars, snapshots, portfolio"| IA
-    LOOP -->|"PUB: bars, snapshots, portfolio"| UA
+    IA -->|"structured proposals"| GPM
+    UA -->|"structured proposals"| GPM
+    STRAT -->|"proposals (in-process)"| RISK
+    GPM -->|"consolidated proposals"| GW["gateway (acked critical channel)"]
+    GW --> RISK
+    LOOP -->|"PUB: bars, snapshots, portfolio (telemetry)"| IA
+    LOOP -->|"PUB: bars, snapshots, portfolio (telemetry)"| UA
     WD["watchdog (separate process)"] -.->|"heartbeat + kill"| ENG
     JRN --> PROJ["experience projection (Python, offline)"]
     PROJ --> STORE[("DuckDB + Parquet")]
     STORE --> LEARN["offline training + champion-challenger"]
 ```
 
-One C++ engine owns money and orders. Two Python agents think around it and share one
-intelligence layer. Nothing Python says becomes an order without passing the global
-portfolio manager and the C++ risk engine; there is no second path to execution.
+**Execution path (exhaustive):** agent proposal → global portfolio manager →
+gateway → risk engine → *approved order intent* → OMS → broker. In-engine baseline
+strategies take the same risk gate in-process. **Rejections terminate at the journal
+with a reason code and never reach the OMS or a broker** — no edge exists from the
+event loop, the agents, the portfolio manager or the gateway to the OMS except
+through an approved risk decision. One C++ engine owns money and orders; two Python
+agents think around it and share one intelligence layer; nothing Python says becomes
+an order without passing the global portfolio manager and the C++ risk engine.
 
 ## 2. C++ engine (single-writer core)
 

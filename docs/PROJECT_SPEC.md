@@ -8,8 +8,10 @@
 
 ## 1. Problem statement
 
-Financial markets are noisy, non-stationary systems where disciplined, mathematically
-consistent processing of many information sources outperforms manual attention. We are
+Financial markets are noisy, non-stationary systems. Our working hypothesis —
+**unproven, and the reason this system exists** — is that disciplined, mathematically
+consistent processing of many information sources can outperform manual attention;
+nothing here assumes that it does. We are
 building a **production-oriented, autonomous global stock trading agent** that consumes
 real-time market data and real-world financial information across **Indian (NSE/BSE)
 and US (NYSE/NASDAQ) equity markets**, identifies statistically defensible opportunities
@@ -180,9 +182,10 @@ intelligence; two autonomous agents proposing through the global portfolio manag
 correct reward accounting; reproducible experience memory; offline training and
 validation; autonomous paper trading on real market data; operational monitoring and
 emergency controls; no unresolved critical safety defects; all limitations documented.
-**Completion additionally requires every mandatory and decision-gated Phase 1 part
-(P01–P79 set, including P71 learning feedback and P73 operational reporting) to be
-COMPLETED or explicitly resolved by a recorded owner decision.** Completion implies
+**Completion additionally requires every mandatory Phase 1 part (including P01b, P71
+and P73) to be COMPLETED — replacement only via a documented, owner-approved scope
+amendment recorded in DECISIONS.md, never silent waiver — and every decision-gated
+part to be COMPLETED or resolved by a recorded owner decision.** Completion implies
 **nothing** about profitability.
 
 ## 12. Real-money restrictions

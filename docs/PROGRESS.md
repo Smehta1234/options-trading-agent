@@ -1,6 +1,8 @@
 # Progress Log
 
 > Dated narrative. Canonical part status: [TASK_BACKLOG.md](TASK_BACKLOG.md).
+> Entries before 2026-12-27 use options-era milestone identifiers (historical record;
+> see the supersession map in TASK_BACKLOG).
 
 ## 2026-12-27 — Project pivot; P01 architecture revision
 
@@ -39,18 +41,22 @@
 ## Current
 
 - **Stage:** S1 — Architecture revision. **Part:** P01 — IN_REVIEW (branch
-  `docs/p01-architecture-revision`).
-- Next pending: P01b (backlog dependency validator + CI), then S2 engineering
-  foundation (P02 multi-currency domain types first).
+  `docs/p01-architecture-revision`; PR #8; architect review R1–R8 resolved in-PR).
+- Next pending: **P01b — the single final pre-implementation PR** (validator + CI +
+  governance residue, review R8); implementation begins at P02 only after P01b is
+  merged and NP-verified. No further standalone planning PRs.
 
 ## 2026-11-28 — M1.T1 combined infrastructure (S2+S3+S4)
 
 - Issue #4 closed after PR #5 merge + NP validation (governance CI green on `np` at
   `3b8bb0d`).
-- **In progress:** combined M1.T1.S2+S3+S4 on `feat/m1-t1-engineering-foundation`
-  (parent issue #6; owner-approved single-PR exception, A-24): C++20 CMake presets +
-  GoogleTest v1.17.0 + sanitizer profiles; uv/Python 3.12 + pytest/ruff/mypy-strict;
-  CI extension (build, sanitizers, quality, tests, actionlint, shellcheck, gitleaks).
+- **Merged and NP-validated:** combined M1.T1.S2+S3+S4 via **PR #7** (branch
+  `feat/m1-t1-engineering-foundation`, squash head `759750b`, merge commit `1c19a6f`
+  on `np`; parent issue #6; owner-approved single-PR exception, A-24): C++20 CMake
+  presets + GoogleTest v1.17.0 + sanitizer profiles; uv/Python 3.12 +
+  pytest/ruff/mypy-strict; CI extension to 8 jobs (build, sanitizers, quality, tests,
+  integration smoke, workflow validation, secret scanning, governance). CI green on
+  `np` at `1c19a6f` (verified 2026-12-27).
 - Dependency index isolation enforced project-locally (A-28); verification via
   `scripts/check_python_env.sh`.
 - Commit identity switched to repo-local GitHub noreply (A-26).

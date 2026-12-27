@@ -25,7 +25,7 @@
 | Stale market data (either market) | freshness check per instrument | blocked (affected instrument; other market continues) | validated exits, conservative pricing | resume on fresh data |
 | Stale risk-FX reference | staleness bound vs pinned source | **new USD exposure blocked** | validated exits; marks conservative + flagged | resume on fresh mark |
 | Accounting-FX reference unavailable | missing pinned daily rate | conservative marks + flag; new currency exposure blocked | validated exits | resume when published; availability timestamp recorded |
-| One market's feed outage | stream/socket health | that market's entries blocked; cross-market signals depending on the stale side suspended | validated exits | per-outage runbook |
+| One market's feed outage | stream/socket health | that market's entries blocked; **the other market continues only if authoritative consolidated portfolio state, valid FX valuations and shared risk dependencies (journal, capital reservation, risk-engine inputs) remain sufficiently valid — otherwise new exposure is blocked globally**; cross-market signals depending on the stale side suspended | validated risk-reducing exits preserved where safely possible | per-outage runbook |
 | Python/intel crash | heartbeat gap | intel-dependent entries blocked; standalone C++ baselines continue only if explicitly configured + healthy | validated exits | resume on heartbeat |
 | LLM failure / invalid output | schema/freshness validation | dependent strategies blocked | validated exits | retry/backoff; log failure |
 | C++ engine crash | watchdog heartbeat loss | kill state trips — no orders possible | watchdog alerts; flatten is a manual runbook step in Phase 1 | restart → reconcile → resume |

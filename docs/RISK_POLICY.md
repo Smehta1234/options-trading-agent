@@ -11,7 +11,10 @@
 2. The risk engine is deterministic, default-deny, and independent of AI components;
    agents cannot modify policies, limits or their own reward objective.
 3. Fail closed: stale/missing market data, stale risk-FX marks, unknown order state,
-   journal failure or uncertain portfolio state blocks new exposure. Risk-reducing
+   journal failure or uncertain portfolio state blocks new exposure. When one market's
+   data is unavailable, the other market may continue **only if** authoritative
+   consolidated portfolio state, FX valuations and shared risk dependencies remain
+   sufficiently valid — otherwise new exposure is blocked globally. Risk-reducing
    exits remain available **where safely possible** and still pass independent exit
    validation: an exit must never create or increase exposure; when the required state
    is unavailable (unknown order states, uncertain quantities, stale prices, broker

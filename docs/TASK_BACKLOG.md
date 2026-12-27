@@ -27,9 +27,11 @@
   decision recorded in [DECISIONS.md](DECISIONS.md); their status becomes `SKIPPED`,
   never `COMPLETED` without a merged PR. No mandatory part depends on an optional
   part (validator-enforced).
-- **Gated parts `[GATE]`:** blocked on an owner decision listed in
-  [DECISIONS.md](DECISIONS.md) (unresolved). DRAFT numeric defaults never block
-  sim/paper work — only live phases require approved values.
+- **Gated parts `[GATE]`:** blocked on an owner go/no-go decision listed in
+  [DECISIONS.md](DECISIONS.md) (unresolved). A verification *prerequisite* (e.g. fee
+  schedules for P32) is a blocking input listed on the part row — it does not change
+  the tag. DRAFT numeric defaults never block sim/paper work — only live phases
+  require approved values.
 - Est. lines are planning estimates for meaningful changed lines (code + tests +
   docs), not targets to pad toward.
 - Tags: `[P1]` mandatory Phase 1 · `[GATE]` owner-decision-gated · `[OPT-R]` optional
@@ -45,10 +47,10 @@ order, strict ordering, no cycles, no mandatory→optional dependencies):
 total parts: 87
 tags: P1=73, GATE=6, OPT=3, LIVE=5
 dependency errors: NONE; topological order valid
-Phase-1 critical path (21 parts): P01 → P02 → P20 → P22 → P41 → P42 → P43 → P44
-  → P46 → P46b → P50 → P55 → P59 → P60 → P61 → P62 → P63 → P65 → P66 → P67 → P71
-All-incl-live critical path (24 parts): P01 → P02 → P20 → P22 → P23 → P24 → P26 → P27
-  → P28 → P29 → P30 → P68 → P70 → P72 → P74 → P75 → P76 → P77 → P78 → P79 → P80
+Phase-1 critical path (22 parts): P01 → P01b → P02 → P20 → P22 → P41 → P42 → P43
+  → P44 → P46 → P46b → P50 → P55 → P59 → P60 → P61 → P62 → P63 → P65 → P66 → P67 → P71
+All-incl-live critical path (25 parts): P01 → P01b → P02 → P20 → P22 → P23 → P24 → P26
+  → P27 → P28 → P29 → P30 → P68 → P70 → P72 → P74 → P75 → P76 → P77 → P78 → P79 → P80
   → P81 → P83 → P84
 ```
 
@@ -57,13 +59,17 @@ Validation is currently a local procedure; **P01b** integrates it permanently
 
 ## Phase 1 exit criteria (P79)
 
-Phase 1 exits only when **every mandatory `[P1]` part and every decision-gated
-`[GATE]` Phase 1 part is COMPLETED, or resolved by an explicit recorded owner
-decision** — including P71 (learning feedback integration) and P73 (operational
-reports) — and every `[OPT-R]` part is COMPLETED or SKIPPED by decision. Paper
-trading additionally requires the data, broker-paper and cost-modelling gates to have
-resolved affirmatively (P30, P32, P68, P69), since real-data autonomous paper trading
-is the Phase 1 deliverable. Exit implies nothing about profitability.
+Phase 1 exits only when **every mandatory `[P1]` Phase 1 part — including P01b,
+P71 (learning feedback integration) and P73 (operational reports) — is COMPLETED.**
+A mandatory requirement may be replaced only by a **documented, owner-approved
+replacement or formal scope amendment recorded in [DECISIONS.md](DECISIONS.md)** —
+mandatory functionality and safety requirements are never silently waived or skipped.
+Decision-gated `[GATE]` parts must be COMPLETED or resolved by an explicit recorded
+owner decision; the gates that paper trading depends on (P30 real data, P32's
+fee-verification prerequisite, P68/P69 adapters) must resolve affirmatively, since
+real-data autonomous paper trading is the Phase 1 deliverable. Every `[OPT-R]` part
+must be COMPLETED or SKIPPED by recorded decision. Exit implies nothing about
+profitability.
 
 ## Supersession map (options-era → pivot backlog)
 
@@ -89,8 +95,8 @@ options-era design resolved or marked historical.*
 
 | ID | Part | Deps | Est. lines | Status |
 |---|---|---|---|---|
-| P01 | Docs-only architecture revision (all authoritative docs; provider/data feasibility annex; checkpoint taxonomy + worked INR/USD reconciliation; research-integrity standards; delivery-semantics corrections; this backlog) | — | 1,500–3,500 | PR_OPEN |
-| P01b | Backlog dependency validator: repository script + CI job (topological order, strict ordering, no mandatory→optional deps, critical paths); supersedes the temporary local validation | P01 | 100–250 | PLANNED |
+| P01 | Docs-only architecture revision (all authoritative docs; provider/data feasibility annex → `docs/PROVIDER_ANNEX.md`; checkpoint taxonomy + worked INR/USD reconciliation; research-integrity standards; delivery-semantics corrections; this backlog) | — | 1,500–3,500 | PR_OPEN |
+| P01b | **Single final pre-implementation PR (review R8):** repository backlog-dependency-validator script + CI job (topological order, strict ordering, no mandatory→optional deps, critical paths) + remaining essential engineering-governance preparation (required-checks confirmation list for the NP/PROD rulesets; any governance residue). No further standalone planning PRs before P02 | P01 | 150–350 | PLANNED |
 
 ## S2 — Engineering foundation (completion)
 
@@ -99,7 +105,7 @@ impossible; no network/broker/LLM anywhere; sanitizers clean.*
 
 | ID | Part | Deps | Est. lines | Status |
 |---|---|---|---|---|
-| P02 | Multi-currency domain value types: per-currency fixed-point Money (scale-integer, no floats), Price, Quantity, Timestamp, IDs, CurrencyCode, explicit Conversion record; overflow/rounding policy. Out: conversion sources (P11). Reuse: supersedes M1.T2.S1. Tests: property tests (rounding/overflow), mixed-currency arithmetic rejected. Safety: money cannot silently mix currencies. Accept: golden arithmetic vectors; sanitizers clean | P01 | 700–1,000 | PLANNED |
+| P02 | Multi-currency domain value types: per-currency fixed-point Money (scale-integer, no floats), Price, Quantity, Timestamp, IDs, CurrencyCode, explicit Conversion record; overflow/rounding policy. Out: conversion sources (P11). Reuse: supersedes M1.T2.S1. Tests: property tests (rounding/overflow), mixed-currency arithmetic rejected. Safety: money cannot silently mix currencies. Accept: golden arithmetic vectors; sanitizers clean. **Sequencing: must not begin before P01b is merged and verified on `np` (review R6)** | P01b | 700–1,000 | PLANNED |
 | P03 | Protobuf contracts (equity/multi-currency shaped, ~16+ classes incl. CorporateAction, SettlementState, FXMark, DecisionExperienceRecord, IntelligenceExchange, ThesisRecord, Correction, RewardEvent, RiskViolation); versioning; unknown versions rejected; C++/Python codegen; golden round-trip | P02 | 500–900 | PLANNED |
 | P04 | Clock + event engine: injectable real/sim clocks, canonical ordering, single-writer loop, bounded queues; wall-clock reads banned outside clock module (CI-enforced). Reuse: M1.T3.S1 | P02 | 700–1,000 | PLANNED |
 | P05 | Event journal + replay: JSONL behind abstraction, sequence numbers, checksums, partial-write/corruption detection, durable-write boundaries, checkpoint semantics, deterministic replay; tail-event limitation documented (absorbs M4.T3.S1 WAL intent) | P04 | 800–1,200 | PLANNED |
@@ -135,7 +141,7 @@ leakage; provider-neutral until the owner approves a real provider.*
 | ID | Part | Deps | Est. lines | Status |
 |---|---|---|---|---|
 | P20 | Instrument master + calendars: two-market metadata (tick/lot/sector/factor seeds), NSE+US session calendars (holidays, half-days, DST), corporate-action calendar hooks; **PIT universe membership, delisted securities retained, survivorship-bias prevention** (review R7). Safety: unknown instrument → default-deny. Accept: 2025–2027 calendars validated against published exchange lists | P02 | 600–900 | PLANNED |
-| P21 | **Provider decision gate** `[GATE]`: owner decision on paid providers (market data, news, FX reference) informed by the P01 annex; gates P30 + optional paid enrichments only | P01 | 100–250 | PLANNED |
+| P21 | **Provider decision gate** `[GATE]`: owner decision on paid providers (market data, news, FX reference) informed by `docs/PROVIDER_ANNEX.md`; gates P30 + optional paid enrichments only | P01 | 100–250 | PLANNED |
 | P22 | Provider-neutral interfaces + synthetic provider (deterministic scenarios); **not blocked by paid-provider decisions** (A-39). Reuse: M2.T1.S2b | P20 | 400–700 | PLANNED |
 | P23 | Ingestion + normalization: async input, dual timestamps (exchange + receive), bounded queues, latency metrics; latency budgets recorded in DECISIONS. Reuse: M2.T2.S1 | P22 | 500–800 | PLANNED |
 | P24 | Validation + resequencing: invalid/duplicate/out-of-order/gap/staleness with quality flags; stale flags propagate to risk. Reuse: M2.T2.S2 | P23 | 500–800 | PLANNED |
@@ -154,7 +160,7 @@ production components (no second execution path).*
 | ID | Part | Deps | Est. lines | Status |
 |---|---|---|---|---|
 | P31 | Simulated fills + paper-broker simulator: deterministic partial fills, latency, liquidity-aware rejection. Reuse: M3.T3.S2; becomes reconciliation counterparty + P68/P69 basis. Safety: same contracts as a real adapter | P12, P13, P26 | 600–900 | PLANNED |
-| P32 | Costs + slippage `[GATE: fee verification]`: versioned models from **verified official schedules** (brokerage, STT, exchange, SEBI, stamp, GST, SEC/TAF; FX conversion cost); single-count guarantee. Safety: unknown fee → conservative default + flag | P31 | 500–800 | PLANNED |
+| P32 | Costs + slippage `[P1]` — prerequisite: owner-verified fee schedules (DECISIONS unresolved, K-14): versioned models from **verified official schedules** (brokerage, STT, exchange, SEBI, stamp, GST, SEC/TAF; FX conversion cost); single-count guarantee. Safety: unknown fee → conservative default + flag. A verification *prerequisite* is a blocking input on the part row, not a GATE tag — GATE marks owner go/no-go decisions (review R6) | P31 | 500–800 | PLANNED |
 | P33 | Reconciliation + restart recovery: broker-as-truth reconcile of orders/positions/fills; journal authoritative for internal events only (A-35); startup gates block exposure until reconciled. Reuse: M4.T3.S2 | P31, P05 | 700–1,000 | PLANNED |
 | P34 | Strategy interface + simple baselines: strategy interface, dependency registry, HOLD/STAY_FLAT + one explainable baseline. Reuse: M3.T3.S1 (moved before backtester) | P03, P27 | 600–900 | PLANNED |
 | P35 | Event-driven backtester: reuses production execution/accounting/reward; experiment config; chronological evaluation. Reuse: M3.T4.S1 | P29, P31, P32, P34 | 700–1,000 | PLANNED |
@@ -248,7 +254,7 @@ artifacts; LIVE stays disabled.*
 | P76 | Authorized VPS + CD `[GATE]`: NP/PROD isolation, CI-gated NP, approval-gated PROD, digest rollback. Reuse: M7.T3.S2 + A-17/A-18/A-20. Safety: deployment never activates live trading | P75 | 500–800 | PLANNED |
 | P77 | Performance, stress + recovery testing: bursts, saturation, soak, kill drills. Reuse: M7.T4.S1 | P76 | 500–800 | PLANNED |
 | P78 | End-to-end failure injection: the FAILURE_HANDLING matrix as executable scenarios (crashes, journal failure, duplicates, stale data, disconnects, FX staleness, corp-action freezes) with open overnight positions. Reuse: M4.T4.S2 moved here | P77 | 600–900 | PLANNED |
-| P79 | Extended paper trading + Phase 1 exit review: both markets, evidence gathering, honest exit report per PROJECT_SPEC §11 (exit requires all mandatory + gated parts complete/resolved — incl. P71, P73). Reuse: M7.T4.S2 | P78 | 200–400 | PLANNED |
+| P79 | Extended paper trading + Phase 1 exit review: both markets, evidence gathering, honest exit report per PROJECT_SPEC §11 (exit requires all mandatory parts COMPLETED — incl. P01b, P71, P73 — and gated parts resolved by recorded decision; no silent waivers). Reuse: M7.T4.S2 | P78 | 200–400 | PLANNED |
 
 ## S12 — Future controlled live trading `[LIVE]` — outside Phase 1
 
@@ -271,6 +277,9 @@ narrowly scoped owner authorization states otherwise.*
 
 **87 parts:** 73 mandatory `[P1]` + 6 decision-gated `[GATE]` (P21, P30, P43, P68,
 P69, P76) + 3 optional `[OPT-R]` (P53, P57, P58) + 5 future live `[LIVE]` (P80–P84).
-Phase 1 = 82 parts (P01–P79 + P01b, P19b, P46b). Supersedes the options-era 78-item
-backlog (A-23, historical). Aggregate size ≈ 46,000–72,000 meaningful lines
-(planning estimate; P01 exempt from the size guideline).
+Phase 1 = 82 parts (P01–P79 + P01b, P19b, P46b). P32 is mandatory with a blocking
+verification prerequisite (owner-verified fee schedules), not a GATE part — tags,
+dependency declarations and gates are kept consistent and validator-checked (review
+R6). Supersedes the options-era 78-item backlog (A-23, historical). Aggregate size ≈
+46,000–72,000 meaningful lines (planning estimate; P01 exempt from the size
+guideline).
