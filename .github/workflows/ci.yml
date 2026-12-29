@@ -38,7 +38,7 @@ jobs:
 
   cpp-build-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -46,7 +46,9 @@ jobs:
       - name: Configure (Release)
         run: cmake --preset release
       - name: Build (Release)
-        run: cmake --build --preset release --parallel
+        # Parallelism capped: abseil/protobuf TUs are memory-heavy and
+        # exhaust GitHub runner RAM at full core count (cc1plus OOM-killed).
+        run: cmake --build --preset release --parallel 2
       - name: Guard against empty test suite
         run: |
           N=$(ctest --preset release -N | grep -cE '^ *Test #')
@@ -57,7 +59,7 @@ jobs:
 
   cpp-sanitizers:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -68,13 +70,13 @@ jobs:
       - name: Build and test (ASan + UBSan)
         run: |
           cmake --preset sanitize
-          cmake --build --preset sanitize --parallel
+          cmake --build --preset sanitize --parallel 2
           N=$(ctest --preset sanitize -N | grep -cE '^ *Test #'); test "$N" -ge 1
           ctest --preset sanitize --output-on-failure
       - name: Build and test (TSan)
         run: |
           cmake --preset tsan
-          cmake --build --preset tsan --parallel
+          cmake --build --preset tsan --parallel 2
           N=$(ctest --preset tsan -N | grep -cE '^ *Test #'); test "$N" -ge 1
           ctest --preset tsan --output-on-failure
 
@@ -130,9 +132,9 @@ jobs:
       - name: Build C++ (Release)
         run: |
           cmake --preset release
-          cmake --build --preset release --parallel
+          cmake --build --preset release --parallel 2
       - name: Generate Python contract bindings (from the release build)
-        run: cmake --build --preset release --target agota_contracts_python --parallel
+        run: cmake --build --preset release --target agota_contracts_python --parallel 2
       - name: Install uv (pinned)
         run: pipx install uv==0.11.28
       - name: Sync locked dependencies (isolated)

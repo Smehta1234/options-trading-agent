@@ -7,7 +7,9 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 
 cmake --preset codegen
-cmake --build --preset codegen --target agota_contracts_python --parallel
+# Parallelism capped for memory-bound protobuf/abseil compilation (override
+# locally with AGOTA_BUILD_PARALLEL when the machine has RAM to spare).
+cmake --build --preset codegen --target agota_contracts_python --parallel "${AGOTA_BUILD_PARALLEL:-2}"
 
 echo "Python bindings ready: build/generated-python"
 echo "C++ bindings: build/<preset>/generated/contracts/cpp (generated with each preset build)"
