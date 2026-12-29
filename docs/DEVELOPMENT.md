@@ -37,6 +37,12 @@ cmake --preset tsan     && cmake --build --preset tsan     && ctest --preset tsa
   validates the `release` build, both sanitizer profiles and the mandatory
   cross-language smoke test.
 - ASan and TSan are mutually exclusive — separate presets/directories by design.
+- **TSan instruments the whole build** (including protobuf/abseil, via global
+  `CMAKE_CXX_FLAGS` in the `tsan` preset): generated protobuf code carries
+  protobuf's own TSan annotations, so an uninstrumented runtime produces false
+  use-after-free reports. ASan/UBSan keep mixed instrumentation (third-party
+  uninstrumented) — race detection is the only sanitizer that needs whole-program
+  coverage for soundness; the ASan/UBSan run is green with mixed instrumentation.
 - Ubuntu 24.04 runners: ASan needs `sudo sysctl -w vm.mmap_rnd_bits=28` (handled in CI).
 - `compile_commands.json` lands in `build/<preset>/` (for clangd/clang-tidy).
 - C++ version constants are generated from the root `CMakeLists.txt` `project(VERSION)`
