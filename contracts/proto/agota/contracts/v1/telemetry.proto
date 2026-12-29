@@ -1,0 +1,109 @@
+// Telemetry delivery class: at-most-once, lossy PUB/SUB messages (P47 owns the
+// transport; in-process delivery before then). Sequence gaps are tolerated and
+// detected via Envelope.sequence; correlation and expiry are forbidden here.
+syntax = "proto3";
+
+package agota.contracts.v1;
+
+import "agota/contracts/v1/financial_types.proto";
+
+// Data-quality tag shared by market-data and portfolio telemetry. Stale or
+// conservatively-marked data must be visible on the wire; consumers decide
+// fail-closed behaviour (P09/P14); the contract only carries the flag.
+enum DataQuality {
+  DATA_QUALITY_UNSPECIFIED = 0;
+  DATA_QUALITY_FRESH = 1;
+  DATA_QUALITY_STALE = 2;
+  DATA_QUALITY_CONSERVATIVE_MARK = 3;
+  DATA_QUALITY_GAPPED = 4;
+}
+
+// Heartbeat shape shared by engine and intelligence senders.
+message HeartbeatInfo {
+  string component = 1;  // validated opaque identifier
+  ServiceState state = 2;
+  Timestamp as_of = 3;
+  optional string detail = 4;
+}
+
+// Lifecycle state of a heartbeat-emitting component.
+enum ServiceState {
+  SERVICE_STATE_UNSPECIFIED = 0;
+  SERVICE_STATE_STARTING = 1;
+  SERVICE_STATE_RUNNING = 2;
+  SERVICE_STATE_DEGRADED = 3;
+  SERVICE_STATE_STOPPING = 4;
+}
+
+// Last-trade tick. event_time is exchange-side; Envelope.emitted_at is receipt.
+message MarketTick {
+  InstrumentId instrument = 1;
+  MarketVenue venue = 2;
+  Price price = 3;
+  optional Quantity last_quantity = 4;
+  Timestamp event_time = 5;
+}
+
+// Top-of-book style snapshot. All three prices optional and independent.
+message MarketSnapshot {
+  InstrumentId instrument = 1;
+  MarketVenue venue = 2;
+  optional Price bid = 3;
+  optional Price ask = 4;
+  optional Price last = 5;
+  Timestamp event_time = 6;
+}
+
+// Completed bar (OHLCV). close_time > open_time is enforced structurally.
+message BarClose {
+  InstrumentId instrument = 1;
+  MarketVenue venue = 2;
+  BarPeriod period = 3;
+  Price open = 4;
+  Price high = 5;
+  Price low = 6;
+  Price close = 7;
+  Quantity volume = 8;
+  Timestamp open_time = 9;
+  Timestamp close_time = 10;
+}
+
+// Bar aggregation period. Values are additive only.
+enum BarPeriod {
+  BAR_PERIOD_UNSPECIFIED = 0;
+  BAR_PERIOD_MIN_1 = 1;
+  BAR_PERIOD_MIN_5 = 2;
+  BAR_PERIOD_MIN_15 = 3;
+  BAR_PERIOD_MIN_60 = 4;
+  BAR_PERIOD_SESSION = 5;
+  BAR_PERIOD_DAILY = 6;
+}
+
+// Consolidated portfolio state snapshot (informational telemetry; the durable
+// accounting record is the EquityCheckpoint event). consolidated_equity is the
+// canonical consolidated INR figure (accounting convention, A-33/A-34).
+message PortfolioSnapshot {
+  Timestamp as_of = 1;
+  Money consolidated_equity = 2;  // currency must be INR (validated)
+  repeated Money cash_by_currency = 3;  // one line per held currency
+  repeated PositionLine positions = 4;
+  DataQuality quality = 5;
+}
+
+// A single position line inside a portfolio snapshot.
+message PositionLine {
+  InstrumentId instrument = 1;
+  MarketVenue venue = 2;
+  Quantity quantity = 3;
+  optional Money marked_value = 4;  // in the position's own currency
+}
+
+// Engine heartbeat (deterministic core side).
+message EngineHeartbeat {
+  HeartbeatInfo status = 1;
+}
+
+// Intelligence-side heartbeat (agent framework side).
+message IntelHeartbeat {
+  HeartbeatInfo status = 1;
+}

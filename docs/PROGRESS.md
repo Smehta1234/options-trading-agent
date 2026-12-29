@@ -4,6 +4,22 @@
 > Entries before 2026-12-27 use options-era milestone identifiers (historical record;
 > see the supersession map in TASK_BACKLOG).
 
+## 2026-12-30 — P02 merged; P03 PR_OPEN
+
+- **P02 merged and NP-validated:** PR #10 merged into `np` by the owner at
+  `a92df3b` (2026-12-29T14:27Z); both CI and the NP CD stub green on the merge
+  SHA. Tracker row updated to COMPLETED (this PR).
+- **P03 PR_OPEN** (branch `feat/p03-protobuf-contracts`, one PR to `np`):
+  versioned C++/Python protobuf contracts — `contracts/proto/` (6 schemas,
+  30 payload types across the three delivery classes), envelope V1 wire
+  contract, contract-boundary validation in both languages with identical rule
+  ids, 74 dependency-free golden fixtures (hand-encoded wire format),
+  byte-exact cross-language round trips via `agota_contracts_xlang` in the
+  integration-smoke job. Pinned protobuf v37.1 (C++/protoc via FetchContent,
+  official source) + Python protobuf==7.37.1 (same release line).
+- `RewardEvent` points representation documented: signed int64 micro-points at
+  10⁻⁶ points; no coefficients finalized (P18 owns computation).
+
 ## 2026-12-29 — P01b merged; P02 in review
 
 - **P01b COMPLETED:** merged to `np` (PR #9, merge commit `8134871`); NP validation
@@ -73,10 +89,11 @@
 
 ## Current
 
-- **Stage:** S2 — Engineering foundation. **Part:** P02 — PR_OPEN (branch
-  `feat/p02-domain-types`, PR #10).
-- Next pending: P02 review → all eight required CI checks green → owner merges →
-  NP validation → then P03/P04 authorization.
+- **Stage:** S2 — Engineering foundation. **Part:** P03 — PR_OPEN (branch
+  `feat/p03-protobuf-contracts`).
+- P01/P01b/P02 all merged and NP-validated (`ffd90ab`, `8134871`, `a92df3b`).
+- Next pending: P03 review (ChatGPT independent testing) → all eight required
+  CI checks green → owner merges → NP validation → then P04 authorization.
 
 ## 2026-11-28 — M1.T1 combined infrastructure (S2+S3+S4)
 

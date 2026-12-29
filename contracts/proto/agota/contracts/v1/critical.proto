@@ -1,0 +1,125 @@
+// Critical delivery class: acked request/response messages (agent <-> engine).
+// At-least-once with idempotent processing (A-35): correlation ID + sequence +
+// expiry are mandatory envelope metadata; an unacknowledged message is UNKNOWN,
+// never "not delivered" — resolution is correlation query -> reconcile -> decide.
+// P47 owns the ZeroMQ channel; these messages define its payloads.
+syntax = "proto3";
+
+package agota.contracts.v1;
+
+import "agota/contracts/v1/financial_types.proto";
+
+// Proposed portfolio action. UNSPECIFIED is the only safe default — approval,
+// BUY and SELL are never inferred from missing data.
+enum OrderAction {
+  ORDER_ACTION_UNSPECIFIED = 0;
+  ORDER_ACTION_BUY = 1;
+  ORDER_ACTION_SELL = 2;
+  ORDER_ACTION_HOLD = 3;
+  ORDER_ACTION_REDUCE = 4;
+  ORDER_ACTION_STAY_FLAT = 5;
+}
+
+// A proposal is a REQUEST, never an authorized order: nothing here places,
+// modifies or cancels an order. Authorization happens only via RiskDecision.
+message TradeProposal {
+  ProposalId proposal_id = 1;
+  DecisionId decision_id = 2;
+  string originating_agent = 3;  // validated opaque identifier
+  MarketVenue venue = 4;
+  InstrumentId instrument = 5;
+  OrderAction action = 6;
+  optional Quantity quantity = 7;       // required for BUY/SELL/REDUCE, forbidden for HOLD/STAY_FLAT
+  optional Price proposed_price = 8;    // required for BUY/SELL/REDUCE, forbidden for HOLD/STAY_FLAT
+  Timestamp decision_time = 9;
+  Timestamp expires_at = 10;            // must be strictly after decision_time
+  repeated string evidence_references = 11;  // each a validated opaque identifier
+  optional string thesis_reference = 12;
+  // Documented units (see docs/DATA_CONTRACTS.md):
+  //   expected_return_bps / estimated_risk_bps — signed int64 basis points;
+  //   estimated_risk_bps is planned max loss, non-negative when present.
+  //   confidence_micro — 0..1,000,000 micro-units (10^-6 fixed point on [0,1]).
+  optional int64 expected_return_bps = 13;
+  optional int64 estimated_risk_bps = 14;
+  optional int64 confidence_micro = 15;
+}
+
+// AckStatus for proposal intake. Rejection reasons are explicit; silence and
+// UNSPECIFIED are never acceptance.
+enum AckStatus {
+  ACK_STATUS_UNSPECIFIED = 0;
+  ACK_STATUS_ACCEPTED = 1;
+  ACK_STATUS_REJECTED_DUPLICATE = 2;
+  ACK_STATUS_REJECTED_EXPIRED = 3;
+  ACK_STATUS_REJECTED_MALFORMED = 4;
+  ACK_STATUS_REJECTED_OTHER = 5;
+}
+
+// Proposal intake acknowledgement.
+message ProposalAck {
+  ProposalId proposal_id = 1;
+  AckStatus status = 2;
+  Timestamp received_at = 3;
+  string acked_by = 4;  // validated opaque identifier
+  optional string detail = 5;
+  optional DecisionId decision_id = 6;
+}
+
+// Risk verdict. A missing or unrecognized verdict must NEVER imply approval:
+// UNSPECIFIED (absent/default) and any out-of-range value are rejected at the
+// boundary; only APPROVED or REJECTED validate.
+enum RiskVerdict {
+  RISK_VERDICT_UNSPECIFIED = 0;
+  RISK_VERDICT_APPROVED = 1;
+  RISK_VERDICT_REJECTED = 2;
+}
+
+// Independent risk-engine decision on a proposal.
+message RiskDecision {
+  EventId risk_decision_id = 1;  // referenceable from experience records
+  ProposalId proposal_id = 2;
+  RiskVerdict verdict = 3;
+  repeated string reason_codes = 4;  // validated opaque identifiers (P14 owns the registry)
+  Timestamp decision_time = 5;
+  // At least one of risk_config_version / risk_config_hash is required.
+  optional uint32 risk_config_version = 6;
+  optional string risk_config_hash = 7;  // validated opaque identifier
+}
+
+// Operator/supervisor control command (P08 watchdog, owner tooling).
+enum ControlAction {
+  CONTROL_ACTION_UNSPECIFIED = 0;
+  CONTROL_ACTION_PAUSE_ENTRIES = 1;
+  CONTROL_ACTION_RESUME_ENTRIES = 2;
+  CONTROL_ACTION_HALT_TRADING = 3;
+  CONTROL_ACTION_RESUME_TRADING = 4;
+  CONTROL_ACTION_REQUEST_SNAPSHOT = 5;
+}
+
+message ControlCommand {
+  EventId command_id = 1;
+  ControlAction action = 2;
+  Timestamp issued_at = 3;
+  Timestamp expires_at = 4;  // must be strictly after issued_at
+  string issued_by = 5;      // validated opaque identifier
+  optional string rationale = 6;
+}
+
+// Status of a control command acknowledgement. APPLIED means the engine
+// executed the command; ACCEPTED means only that it was accepted for processing.
+enum ControlAckStatus {
+  CONTROL_ACK_STATUS_UNSPECIFIED = 0;
+  CONTROL_ACK_STATUS_ACCEPTED = 1;
+  CONTROL_ACK_STATUS_APPLIED = 2;
+  CONTROL_ACK_STATUS_REJECTED_UNKNOWN = 3;
+  CONTROL_ACK_STATUS_REJECTED_EXPIRED = 4;
+  CONTROL_ACK_STATUS_REJECTED_NOT_PERMITTED = 5;
+}
+
+message ControlAck {
+  EventId command_id = 1;
+  ControlAckStatus status = 2;
+  Timestamp completed_at = 3;
+  string acked_by = 4;  // validated opaque identifier
+  optional string detail = 5;
+}

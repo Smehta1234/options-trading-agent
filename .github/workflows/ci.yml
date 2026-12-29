@@ -38,7 +38,7 @@ jobs:
 
   cpp-build-test:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -46,7 +46,9 @@ jobs:
       - name: Configure (Release)
         run: cmake --preset release
       - name: Build (Release)
-        run: cmake --build --preset release --parallel
+        # Parallelism capped: abseil/protobuf TUs are memory-heavy and
+        # exhaust GitHub runner RAM at full core count (cc1plus OOM-killed).
+        run: cmake --build --preset release --parallel 2
       - name: Guard against empty test suite
         run: |
           N=$(ctest --preset release -N | grep -cE '^ *Test #')
@@ -57,7 +59,7 @@ jobs:
 
   cpp-sanitizers:
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 35
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -68,19 +70,19 @@ jobs:
       - name: Build and test (ASan + UBSan)
         run: |
           cmake --preset sanitize
-          cmake --build --preset sanitize --parallel
+          cmake --build --preset sanitize --parallel 2
           N=$(ctest --preset sanitize -N | grep -cE '^ *Test #'); test "$N" -ge 1
           ctest --preset sanitize --output-on-failure
       - name: Build and test (TSan)
         run: |
           cmake --preset tsan
-          cmake --build --preset tsan --parallel
+          cmake --build --preset tsan --parallel 2
           N=$(ctest --preset tsan -N | grep -cE '^ *Test #'); test "$N" -ge 1
           ctest --preset tsan --output-on-failure
 
   python-quality:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -93,16 +95,20 @@ jobs:
           bash scripts/check_python_env.sh
       - name: Sync locked dependencies (isolated)
         run: bash scripts/uv-isolated.sh sync --locked
+      # Generated contract bindings (P03) must exist before lint/type checks;
+      # missing bindings fail here rather than silently narrowing the checks.
+      - name: Generate contract bindings
+        run: bash scripts/gen_contracts.sh
       - name: Ruff lint
         run: bash scripts/uv-isolated.sh run ruff check .
       - name: Ruff format check
         run: bash scripts/uv-isolated.sh run ruff format --check .
       - name: mypy (strict)
-        run: bash scripts/uv-isolated.sh run mypy intel research learning tests/py scripts
+        run: bash scripts/uv-isolated.sh run mypy agota_contracts intel research learning tests/py scripts
 
   python-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -111,12 +117,14 @@ jobs:
         run: pipx install uv==0.11.28
       - name: Sync locked dependencies (isolated)
         run: bash scripts/uv-isolated.sh sync --locked
+      - name: Generate contract bindings
+        run: bash scripts/gen_contracts.sh
       - name: pytest with coverage
         run: bash scripts/uv-isolated.sh run pytest --cov --cov-report=term-missing
 
   integration-smoke:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
@@ -124,16 +132,21 @@ jobs:
       - name: Build C++ (Release)
         run: |
           cmake --preset release
-          cmake --build --preset release --parallel
+          cmake --build --preset release --parallel 2
+      - name: Generate Python contract bindings (from the release build)
+        run: cmake --build --preset release --target agota_contracts_python --parallel 2
       - name: Install uv (pinned)
         run: pipx install uv==0.11.28
       - name: Sync locked dependencies (isolated)
         run: bash scripts/uv-isolated.sh sync --locked
-      # Mandatory context: a missing engine binary FAILS here (no skip), and the
-      # suite validates C++/Python version consistency.
-      - name: Cross-language smoke + version consistency
+      # Mandatory context: a missing engine binary or missing cross-language
+      # tool FAILS here (no skip). The suite validates C++/Python version
+      # consistency and the real P03 cross-language serialization round trips
+      # (Python -> C++ tool -> Python, plus C++-authored messages).
+      - name: Cross-language smoke + contracts + version consistency
         env:
           AGOTA_REQUIRE_ENGINE_SMOKE: "1"
+          AGOTA_REQUIRE_XLANG: "1"
         run: bash scripts/uv-isolated.sh run pytest -v
 
   workflow-validation:

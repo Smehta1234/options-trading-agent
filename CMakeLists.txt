@@ -18,6 +18,9 @@ endif()
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 include(CompilerWarnings)
 include(Sanitizers)
+# FetchContent is shared: googletest (below, when tests are on) and protobuf
+# (contracts/, always).
+include(FetchContent)
 
 # Single version source: project(VERSION) generates the C++ version header.
 configure_file(
@@ -30,7 +33,6 @@ option(AGOTA_BUILD_TESTS "Build tests" ON)
 option(AGOTA_WARNINGS_AS_ERRORS "Treat compiler warnings as errors for first-party targets" ON)
 
 if(AGOTA_BUILD_TESTS)
-  include(FetchContent)
   # Pinned third-party dependency (verify tags before upgrading).
   FetchContent_Declare(
     googletest
@@ -46,6 +48,7 @@ if(AGOTA_BUILD_TESTS)
 endif()
 
 add_subdirectory(engine)
+add_subdirectory(contracts)
 
 if(AGOTA_BUILD_TESTS)
   add_subdirectory(tests/cpp)

@@ -1,0 +1,141 @@
+// Versioned envelope for every agota contract message (P03).
+//
+// The envelope carries the V1 wire contract: schema version, message identity,
+// delivery class, explicit payload type, mandatory timestamps and, per delivery
+// class, sequence / correlation / expiry metadata. The payload itself travels in
+// a oneof so payload presence is unambiguous.
+//
+// Delivery-class metadata matrix (enforced by structural validation):
+//   Telemetry (lossy PUB/SUB): sequence REQUIRED; correlation and expiry FORBIDDEN.
+//   Critical  (acked request/response): sequence, correlation and expiry REQUIRED.
+//   Durable   (event journal): sequence REQUIRED; correlation optional; expiry FORBIDDEN.
+//
+// Protobuf provides NO delivery guarantees, durable storage or exactly-once
+// execution; those properties belong to the transports and journal defined by
+// later parts (P05, P47). The envelope only carries the metadata those layers need.
+syntax = "proto3";
+
+package agota.contracts.v1;
+
+import "agota/contracts/v1/critical.proto";
+import "agota/contracts/v1/events.proto";
+import "agota/contracts/v1/financial_types.proto";
+import "agota/contracts/v1/telemetry.proto";
+
+// Which transport/guarantee class a message belongs to.
+enum DeliveryClass {
+  DELIVERY_CLASS_UNSPECIFIED = 0;
+  DELIVERY_CLASS_TELEMETRY = 1;
+  DELIVERY_CLASS_CRITICAL = 2;
+  DELIVERY_CLASS_DURABLE = 3;
+}
+
+// Explicit payload type. Value N corresponds to the oneof field numbered 15 + N;
+// both must agree (validated). Enum values are never reused or renumbered.
+enum PayloadType {
+  PAYLOAD_TYPE_UNSPECIFIED = 0;
+  PAYLOAD_TYPE_MARKET_TICK = 1;
+  PAYLOAD_TYPE_MARKET_SNAPSHOT = 2;
+  PAYLOAD_TYPE_BAR_CLOSE = 3;
+  PAYLOAD_TYPE_PORTFOLIO_SNAPSHOT = 4;
+  PAYLOAD_TYPE_ENGINE_HEARTBEAT = 5;
+  PAYLOAD_TYPE_INTEL_HEARTBEAT = 6;
+  PAYLOAD_TYPE_TRADE_PROPOSAL = 7;
+  PAYLOAD_TYPE_PROPOSAL_ACK = 8;
+  PAYLOAD_TYPE_RISK_DECISION = 9;
+  PAYLOAD_TYPE_CONTROL_COMMAND = 10;
+  PAYLOAD_TYPE_CONTROL_ACK = 11;
+  PAYLOAD_TYPE_MARKET_DATA_EVENT = 12;
+  PAYLOAD_TYPE_ORDER_INTENT = 13;
+  PAYLOAD_TYPE_ORDER_UPDATE = 14;
+  PAYLOAD_TYPE_FILL_EVENT = 15;
+  PAYLOAD_TYPE_POSITION_TRANSITION = 16;
+  PAYLOAD_TYPE_CORPORATE_ACTION_EVENT = 17;
+  PAYLOAD_TYPE_SETTLEMENT_STATE_EVENT = 18;
+  PAYLOAD_TYPE_FX_MARK_EVENT = 19;
+  PAYLOAD_TYPE_EQUITY_CHECKPOINT = 20;
+  PAYLOAD_TYPE_REWARD_EVENT = 21;
+  PAYLOAD_TYPE_RISK_VIOLATION_EVENT = 22;
+  PAYLOAD_TYPE_DECISION_EXPERIENCE_RECORD = 23;
+  PAYLOAD_TYPE_INTELLIGENCE_EXCHANGE_EVENT = 24;
+  PAYLOAD_TYPE_THESIS_RECORD_EVENT = 25;
+  PAYLOAD_TYPE_SIGNAL_RECEIVED_EVENT = 26;
+  PAYLOAD_TYPE_CORRECTION_EVENT = 27;
+  PAYLOAD_TYPE_SESSION_EVENT = 28;
+  PAYLOAD_TYPE_CONFIG_VERSION_EVENT = 29;
+  PAYLOAD_TYPE_CURRENCY_CONVERSION_EVENT = 30;
+}
+
+message Envelope {
+  // V1 wire contract: must be exactly 1. Absent (=0) and any other value are
+  // rejected at the contract boundary — unknown versions never default forward.
+  uint32 schema_version = 1;
+
+  // Unique emission identity. Validated opaque identifier (printable ASCII,
+  // non-empty, <= 64 bytes). Uniqueness is a producer/journal concern, not a
+  // per-message structural property.
+  string message_id = 2;
+
+  DeliveryClass delivery_class = 3;
+
+  // Must be a known non-UNSPECIFIED value matching the set oneof payload case.
+  PayloadType payload_type = 4;
+
+  // When the envelope was emitted (receipt time for market data). Mandatory
+  // for every delivery class.
+  Timestamp emitted_at = 5;
+
+  // Producer-ordered sequence number. Required for telemetry and durable
+  // messages; also required for critical messages (gap/duplicate detection is
+  // the receiver's job). Presence-tracked: 0 is a legitimate sequence number.
+  optional int64 sequence = 6;
+
+  // End-to-end correlation (critical class: mandatory). Present-but-absent
+  // distinction comes from the message wrapper.
+  CorrelationId correlation_id = 7;
+
+  // Instant after which a critical message must not be acted on. Critical:
+  // mandatory and must be strictly after emitted_at. Telemetry/durable: forbidden.
+  Timestamp expires_at = 8;
+
+  // Fields 9-15 reserved for future envelope metadata (never renumbered).
+  reserved 9, 10, 11, 12, 13, 14, 15;
+  reserved "quality_flags", "trace_context";
+
+  // Payload. Exactly one case must be set; it must agree with payload_type.
+  oneof payload {
+    // Telemetry (field numbers 16..21 = PAYLOAD_TYPE values 1..6).
+    MarketTick market_tick = 16;
+    MarketSnapshot market_snapshot = 17;
+    BarClose bar_close = 18;
+    PortfolioSnapshot portfolio_snapshot = 19;
+    EngineHeartbeat engine_heartbeat = 20;
+    IntelHeartbeat intel_heartbeat = 21;
+    // Critical (22..26 = values 7..11).
+    TradeProposal trade_proposal = 22;
+    ProposalAck proposal_ack = 23;
+    RiskDecision risk_decision = 24;
+    ControlCommand control_command = 25;
+    ControlAck control_ack = 26;
+    // Durable (27..46 = values 12..30 + future additions).
+    MarketDataEvent market_data_event = 27;
+    OrderIntent order_intent = 28;
+    OrderUpdate order_update = 29;
+    FillEvent fill_event = 30;
+    PositionTransition position_transition = 31;
+    CorporateActionEvent corporate_action_event = 32;
+    SettlementStateEvent settlement_state_event = 33;
+    FXMarkEvent fx_mark_event = 34;
+    EquityCheckpoint equity_checkpoint = 35;
+    RewardEvent reward_event = 36;
+    RiskViolationEvent risk_violation_event = 37;
+    DecisionExperienceRecord decision_experience_record = 38;
+    IntelligenceExchangeEvent intelligence_exchange_event = 39;
+    ThesisRecordEvent thesis_record_event = 40;
+    SignalReceivedEvent signal_received_event = 41;
+    CorrectionEvent correction_event = 42;
+    SessionEvent session_event = 43;
+    ConfigVersionEvent config_version_event = 44;
+    CurrencyConversionEvent currency_conversion_event = 45;
+  }
+}

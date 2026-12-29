@@ -1,0 +1,138 @@
+// Shared primitive financial types for agota (P03).
+//
+// Canonical representation contract (mirrors the P02 C++ domain types exactly):
+//   - Money   : signed int64 minor units + explicit currency (no floats anywhere).
+//   - Price   : signed int64 fixed-point units at 10^-6 + currency; negative values
+//               are rejected at the contract boundary (structural validation).
+//   - Quantity: signed int64 fixed-point units at 10^-6; negative values rejected.
+//   - Timestamp: signed int64 UTC Unix-epoch nanoseconds (no mixed units).
+//   - ExchangeRate: positive integer rational; numerator/denominator = target units
+//               per source unit; terms bounded by 10^15 (P02 kMaxRateTerm parity).
+// Per-currency minor-unit scales are NOT carried on the wire: they are a property
+// of the currency table (INR/USD both 2 decimals today) owned by the domain layer.
+//
+// Contracts are primitive-only and MUST NOT depend on the C++ domain library.
+// Proto3 open enums preserve unknown wire values; semantic validation at the
+// contract boundary rejects every value outside the declared sets below.
+syntax = "proto3";
+
+package agota.contracts.v1;
+
+// Supported currencies. Adding a currency is an additive enum change (new value),
+// never a reuse or renumbering of an existing one.
+enum CurrencyCode {
+  CURRENCY_CODE_UNSPECIFIED = 0;
+  CURRENCY_CODE_INR = 1;
+  CURRENCY_CODE_USD = 2;
+}
+
+// Market identifiers (India / US).
+enum Market {
+  MARKET_UNSPECIFIED = 0;
+  MARKET_INDIA = 1;
+  MARKET_US = 2;
+}
+
+// Exchange identifiers. NSE/BSE belong to MARKET_INDIA; NYSE/NASDAQ to MARKET_US.
+// The exchange/market pairing is enforced by structural validation.
+enum Exchange {
+  EXCHANGE_UNSPECIFIED = 0;
+  EXCHANGE_NSE = 1;
+  EXCHANGE_BSE = 2;
+  EXCHANGE_NYSE = 3;
+  EXCHANGE_NASDAQ = 4;
+}
+
+// Shared rounding policy (P02 RoundingMode parity). Every precision-losing
+// conversion record names the mode explicitly; UNSPECIFIED is rejected.
+enum RoundingMode {
+  ROUNDING_MODE_UNSPECIFIED = 0;
+  ROUNDING_MODE_TOWARD_ZERO = 1;
+  ROUNDING_MODE_FLOOR = 2;
+  ROUNDING_MODE_CEILING = 3;
+  ROUNDING_MODE_NEAREST_TIES_EVEN = 4;
+}
+
+// UTC Unix-epoch nanoseconds. Message wrapping gives explicit presence, so epoch
+// zero (1970-01-01T00:00:00Z) is distinguishable from an absent timestamp.
+message Timestamp {
+  int64 epoch_nanoseconds = 1;
+}
+
+// Signed int64 minor units + explicit currency. Negative values are legal (P&L,
+// corrections, withdrawals). Never a float, never a bare untyped integer.
+message Money {
+  CurrencyCode currency = 1;
+  int64 minor_units = 2;
+}
+
+// Non-negative int64 fixed point at 10^-6 (six decimal places) + currency.
+message Price {
+  CurrencyCode currency = 1;
+  int64 units = 2;  // fixed-point at 10^-6; negative rejected at the boundary
+}
+
+// Non-negative int64 fixed point at 10^-6 (six decimal places).
+message Quantity {
+  int64 units = 1;  // fixed-point at 10^-6; negative rejected at the boundary
+}
+
+// A market plus its exchange. Reused by every venue-scoped message.
+message MarketVenue {
+  Market market = 1;
+  Exchange exchange = 2;
+}
+
+// Financial identifiers matching the P02 Id<Tag> family: opaque printable-ASCII
+// strings (non-empty, <= 64 bytes in range 0x21..0x7E), validated at the contract
+// boundary. Distinct wrapper types keep unrelated identifiers uninterchangeable.
+message InstrumentId {
+  string value = 1;
+}
+
+message OrderId {
+  string value = 1;
+}
+
+message DecisionId {
+  string value = 1;
+}
+
+message EventId {
+  string value = 1;
+}
+
+message ProposalId {
+  string value = 1;
+}
+
+message CorrelationId {
+  string value = 1;
+}
+
+message FillId {
+  string value = 1;
+}
+
+// Currency-pair-aware positive rational rate: numerator/denominator = target
+// currency units per one source currency unit (P02 semantics). Validation requires
+// distinct valid currencies and 0 < numerator, denominator <= 10^15.
+message ExchangeRate {
+  CurrencyCode source = 1;
+  CurrencyCode target = 2;
+  int64 numerator = 3;
+  int64 denominator = 4;
+}
+
+// Auditable currency-conversion record (P02 CurrencyConversion parity): preserves
+// every reproduction input. This is the only place currency conversion appears on
+// the wire; implicit conversion is forbidden. available_from >= rate_timestamp.
+message CurrencyConversionRecord {
+  Money source_amount = 1;
+  Money converted_amount = 2;
+  ExchangeRate rate = 3;
+  RoundingMode rounding_mode = 4;
+  string rate_source = 5;       // opaque printable-ASCII, <= 64 bytes
+  Timestamp rate_timestamp = 6;
+  Timestamp available_from = 7;  // when the system could first act on this rate
+}
