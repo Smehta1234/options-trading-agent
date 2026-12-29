@@ -8,13 +8,20 @@
 //                           ordering, invalid conversion pair/metadata).
 //   std::domain_error     — value outside a type's domain (negative
 //                           Price/Quantity, quantity underflow, non-positive
-//                           divisor, unknown currency or rounding-mode enum).
+//                           divisor, unknown currency or rounding-mode enum,
+//                           out-of-range scale).
 //   std::overflow_error   — arithmetic result not representable in int64.
 //
 // No signed-integer operation here can invoke undefined behaviour: every
 // potentially overflowing operation runs on a 128-bit wide intermediate or is
 // guarded by compiler overflow builtins before the operation happens. A failed
 // operation throws; it never returns a misleading zero or partial result.
+//
+// Type protection: public numeric inputs accept only signed integers no wider
+// than int64 (FinancialInteger); the internal wide arithmetic lives in
+// namespace detail and accepts only WideInt or such integers (WideOperand), so
+// floating-point, bool and unsigned arguments are compile-time errors, and
+// scale values are range-checked in their own type before any narrowing.
 
 #include <concepts>
 #include <cstdint>
@@ -74,33 +81,59 @@ static_assert(sizeof(WideInt) == 16, "wide intermediate must be 128-bit");
 inline constexpr WideInt kWideMax = static_cast<WideInt>(2) * ((WideInt{1} << 126) - 1) + 1;
 inline constexpr WideInt kWideMin = -kWideMax - 1;
 
-// Exact product of two int64 values; cannot overflow WideInt (|a*b| <= 2^126).
-[[nodiscard]] inline auto wide_mul(std::int64_t a, std::int64_t b) -> WideInt {
+// Operand types of the internal wide arithmetic: WideInt itself, or a signed
+// integer that widens exactly. Floating-point (silent truncation; a value like
+// 1e100 is undefined behaviour on conversion), bool and unsigned are
+// compile-time errors here too.
+template <typename T>
+concept WideOperand = std::same_as<T, WideInt> || FinancialInteger<T>;
+
+// Largest supported power-of-ten scale/exponent (10^38 is the widest power of
+// ten that fits WideInt with headroom for intermediates).
+inline constexpr int kMaxScalePow10 = 38;
+
+// Validate a caller-provided scale in its own type BEFORE narrowing to int;
+// throws std::domain_error outside [0, kMaxScalePow10].
+template <FinancialInteger S>
+[[nodiscard]] inline auto scale_to_int(S scale) -> int {
+    const std::int64_t widened = static_cast<std::int64_t>(scale);
+    if (widened < 0 || widened > kMaxScalePow10) {
+        throw std::domain_error("scale out of range");
+    }
+    return static_cast<int>(widened);
+}
+
+// Exact product of two integer values; cannot overflow WideInt (|a*b| <=
+// 2^126 for int64 inputs).
+template <FinancialInteger A, FinancialInteger B>
+[[nodiscard]] inline auto wide_mul(A a, B b) -> WideInt {
     return static_cast<WideInt>(a) * static_cast<WideInt>(b);
 }
 
 // 10^exponent for 0 <= exponent <= 38; anything else throws std::domain_error.
-[[nodiscard]] inline auto pow10_wide(int exponent) -> WideInt {
-    if (exponent < 0 || exponent > 38) {
-        throw std::domain_error("power-of-ten exponent out of range");
-    }
+template <FinancialInteger E>
+[[nodiscard]] inline auto pow10_wide(E exponent) -> WideInt {
+    const int k = scale_to_int(exponent);
     WideInt result = 1;
-    for (int i = 0; i < exponent; ++i) {
+    for (int i = 0; i < k; ++i) {
         result *= 10;
     }
     return result;
 }
 
 // Multiply a wide value by 10^exponent with exact overflow detection (no UB).
-[[nodiscard]] inline auto checked_scale_up_wide(WideInt value, int exponent) -> WideInt {
-    if (exponent == 0 || value == 0) {
-        return value;
+template <WideOperand V, FinancialInteger E>
+[[nodiscard]] inline auto checked_scale_up_wide(V value, E exponent) -> WideInt {
+    const int k = scale_to_int(exponent);
+    const WideInt v = static_cast<WideInt>(value);
+    if (k == 0 || v == 0) {
+        return v;
     }
-    const WideInt factor = pow10_wide(exponent);
-    if (value > kWideMax / factor || value < kWideMin / factor) {
+    const WideInt factor = pow10_wide(k);
+    if (v > kWideMax / factor || v < kWideMin / factor) {
         throw std::overflow_error("wide scale-up overflow");
     }
-    return value * factor;
+    return v * factor;
 }
 
 // Narrow a wide value to int64; throws std::overflow_error if unrepresentable.
@@ -111,6 +144,74 @@ inline constexpr WideInt kWideMin = -kWideMax - 1;
         throw std::overflow_error("result not representable in int64");
     }
     return static_cast<std::int64_t>(value);
+}
+
+// Divide num by den with the selected rounding mode. One rounding point for
+// every precision-losing domain operation; den must be positive. Safe across
+// the entire wide domain: the ties-even comparison never doubles the remainder
+// (remainder * 2 would overflow 128 bits near +/-2^127).
+template <WideOperand N, WideOperand D>
+[[nodiscard]] inline auto round_div_wide(N num, D den, RoundingMode mode) -> WideInt {
+    static_cast<void>(require_valid_rounding_mode(mode));
+    const WideInt n = static_cast<WideInt>(num);
+    const WideInt d = static_cast<WideInt>(den);
+    if (d <= 0) {
+        throw std::domain_error("round_div_wide: divisor must be positive");
+    }
+    WideInt quotient = n / d;  // C++ integer division truncates toward zero
+    const WideInt remainder = n % d;
+    switch (mode) {
+        case RoundingMode::kTowardZero:
+            break;
+        case RoundingMode::kFloor:
+            if (remainder != 0 && n < 0) {
+                --quotient;
+            }
+            break;
+        case RoundingMode::kCeiling:
+            if (remainder != 0 && n > 0) {
+                ++quotient;
+            }
+            break;
+        case RoundingMode::kNearestTiesEven: {
+            // Compare |remainder| against den - |remainder| instead of doubling
+            // the remainder: remainder * 2 can overflow 128 bits when |den| is
+            // near 2^127. |remainder| < den (den > 0), so |remainder| >= 0 and
+            // den - |remainder| >= 1 — no overflow on either side. Ties round
+            // to the even neighbour, symmetrically for either sign.
+            const WideInt magnitude = remainder < 0 ? -remainder : remainder;
+            const WideInt complement = d - magnitude;
+            if (magnitude > complement || (magnitude == complement && (quotient & 1) != 0)) {
+                if (remainder > 0) {
+                    ++quotient;
+                } else {
+                    --quotient;
+                }
+            }
+            break;
+        }
+    }
+    return quotient;
+}
+
+// Rescale a fixed-point value from 10^-from_scale to 10^-to_scale units,
+// rounding exactly once when narrowing. Validates the rounding mode on every
+// path (including the exact same-scale early return) and both scales in their
+// own type before narrowing. Throws on overflow or invalid scales.
+template <WideOperand V, FinancialInteger F, FinancialInteger T>
+[[nodiscard]] inline auto rescale_pow10_wide(V value, F from_scale, T to_scale, RoundingMode mode)
+    -> WideInt {
+    static_cast<void>(require_valid_rounding_mode(mode));
+    const int from = scale_to_int(from_scale);
+    const int to = scale_to_int(to_scale);
+    const WideInt v = static_cast<WideInt>(value);
+    if (to > from) {
+        return checked_scale_up_wide(v, to - from);
+    }
+    if (to < from) {
+        return round_div_wide(v, pow10_wide(from - to), mode);
+    }
+    return v;
 }
 
 }  // namespace detail
@@ -154,85 +255,20 @@ template <FinancialInteger A, FinancialInteger B>
     return result;
 }
 
-// Divide num by den with the selected rounding mode. One rounding point for
-// every precision-losing domain operation; den must be positive. Safe across
-// the entire wide domain: the ties-even comparison never doubles the remainder
-// (remainder * 2 would overflow 128 bits near +/-2^127).
-[[nodiscard]] inline auto round_div_wide(detail::WideInt num, detail::WideInt den,
-                                         RoundingMode mode) -> detail::WideInt {
-    static_cast<void>(require_valid_rounding_mode(mode));
-    if (den <= 0) {
-        throw std::domain_error("round_div_wide: divisor must be positive");
-    }
-    detail::WideInt quotient = num / den;  // C++ integer division truncates toward zero
-    const detail::WideInt remainder = num % den;
-    switch (mode) {
-        case RoundingMode::kTowardZero:
-            break;
-        case RoundingMode::kFloor:
-            if (remainder != 0 && num < 0) {
-                --quotient;
-            }
-            break;
-        case RoundingMode::kCeiling:
-            if (remainder != 0 && num > 0) {
-                ++quotient;
-            }
-            break;
-        case RoundingMode::kNearestTiesEven: {
-            // Compare |remainder| against den - |remainder| instead of doubling
-            // the remainder: remainder * 2 can overflow 128 bits when |den| is
-            // near 2^127. |remainder| < den (den > 0), so |remainder| >= 0 and
-            // den - |remainder| >= 1 — no overflow on either side. Ties round
-            // to the even neighbour, symmetrically for either sign.
-            const detail::WideInt magnitude = remainder < 0 ? -remainder : remainder;
-            const detail::WideInt complement = den - magnitude;
-            if (magnitude > complement || (magnitude == complement && (quotient & 1) != 0)) {
-                if (remainder > 0) {
-                    ++quotient;
-                } else {
-                    --quotient;
-                }
-            }
-            break;
-        }
-    }
-    return quotient;
-}
-
-// int64 convenience wrapper; throws std::overflow_error if the rounded result
-// is unrepresentable.
+// int64 convenience wrapper over the wide divide; throws std::overflow_error
+// if the rounded result is unrepresentable.
 template <FinancialInteger N, FinancialInteger D>
 [[nodiscard]] inline auto round_div(N num, D den, RoundingMode mode) -> std::int64_t {
-    return detail::checked_narrow(
-        round_div_wide(static_cast<detail::WideInt>(num), static_cast<detail::WideInt>(den), mode));
+    return detail::checked_narrow(detail::round_div_wide(static_cast<detail::WideInt>(num),
+                                                         static_cast<detail::WideInt>(den), mode));
 }
 
-// Rescale a fixed-point value from 10^-from_scale to 10^-to_scale units,
-// rounding exactly once when narrowing. Validates the rounding mode on every
-// path (including the exact same-scale early return). Throws on overflow or
-// invalid scales.
-[[nodiscard]] inline auto rescale_pow10_wide(detail::WideInt value, int from_scale, int to_scale,
-                                             RoundingMode mode) -> detail::WideInt {
-    static_cast<void>(require_valid_rounding_mode(mode));
-    if (from_scale < 0 || to_scale < 0 || from_scale > 38 || to_scale > 38) {
-        throw std::domain_error("rescale_pow10_wide: scales out of range");
-    }
-    if (to_scale > from_scale) {
-        return detail::checked_scale_up_wide(value, to_scale - from_scale);
-    }
-    if (to_scale < from_scale) {
-        return round_div_wide(value, detail::pow10_wide(from_scale - to_scale), mode);
-    }
-    return value;
-}
-
-// int64 convenience wrapper around rescale_pow10_wide.
-template <FinancialInteger V>
-[[nodiscard]] inline auto rescale_pow10(V value, int from_scale, int to_scale, RoundingMode mode)
+// int64 convenience wrapper around detail::rescale_pow10_wide.
+template <FinancialInteger V, FinancialInteger F, FinancialInteger T>
+[[nodiscard]] inline auto rescale_pow10(V value, F from_scale, T to_scale, RoundingMode mode)
     -> std::int64_t {
-    return detail::checked_narrow(
-        rescale_pow10_wide(static_cast<detail::WideInt>(value), from_scale, to_scale, mode));
+    return detail::checked_narrow(detail::rescale_pow10_wide(static_cast<detail::WideInt>(value),
+                                                             from_scale, to_scale, mode));
 }
 
 }  // namespace agota

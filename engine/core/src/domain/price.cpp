@@ -11,8 +11,8 @@ auto Price::to_string() const -> std::string {
 auto notional(const Price& price, const Quantity& quantity, const RoundingMode rounding) -> Money {
     const detail::WideInt product = detail::wide_mul(price.units(), quantity.units());
     const std::int64_t money_units = detail::checked_narrow(
-        rescale_pow10_wide(product, Price::kScalePow10 + Quantity::kScalePow10,
-                           minor_unit_scale_pow10(price.currency()), rounding));
+        detail::rescale_pow10_wide(product, Price::kScalePow10 + Quantity::kScalePow10,
+                                   minor_unit_scale_pow10(price.currency()), rounding));
     return Money(price.currency(), money_units);
 }
 

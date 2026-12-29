@@ -82,10 +82,14 @@ public:
                        Timestamp rate_timestamp, Timestamp rate_available_from,
                        RoundingMode rounding);
 
-    // Copy-only (like Id): a moved-from record would carry an empty rate-source
-    // string and violate the audited-record invariant, and copies are cheap.
+    // Copy-constructible but NOT assignable (review R10): default copy
+    // assignment is not exception-safe for an audited record — a failed
+    // rate-source string allocation could leave the destination with new
+    // financial values and old metadata. Records have no assignment use case:
+    // re-record instead of re-assigning. Copies are cheap and keep the
+    // no-moved-from-state invariant.
     CurrencyConversion(const CurrencyConversion&) = default;
-    auto operator=(const CurrencyConversion&) -> CurrencyConversion& = default;
+    auto operator=(const CurrencyConversion&) -> CurrencyConversion& = delete;
 
     [[nodiscard]] auto source_money() const -> const Money& { return source_; }
     [[nodiscard]] auto converted_money() const -> const Money& { return converted_; }
@@ -99,13 +103,6 @@ public:
     [[nodiscard]] auto rate_available_from() const -> Timestamp { return rate_available_from_; }
     [[nodiscard]] auto rounding_mode() const -> RoundingMode { return rounding_; }
 
-    // The pure supplied-rate conversion the record performs:
-    //   target_units = round(source_units * num/den * 10^target_scale / 10^source_scale)
-    // evaluated on a 128-bit wide intermediate and rounded exactly once. The
-    // Money currency must match the rate's source currency.
-    [[nodiscard]] static auto convert(const Money& source, const ExchangeRate& rate,
-                                      RoundingMode rounding) -> Money;
-
 private:
     Money source_;
     Money converted_;
@@ -115,5 +112,18 @@ private:
     Timestamp rate_available_from_;
     RoundingMode rounding_;
 };
+
+namespace detail {
+
+// Internal raw supplied-rate conversion (Money -> Money):
+//   target_units = round(source_units * num/den * 10^target_scale / 10^source_scale)
+// evaluated on a 128-bit wide intermediate and rounded exactly once; the Money
+// currency must match the rate's source currency. This is the operation a
+// CurrencyConversion record uses and reproduces — the public conversion path
+// is the auditable record, not this helper.
+[[nodiscard]] auto supplied_rate_convert(const Money& source, const ExchangeRate& rate,
+                                         RoundingMode rounding) -> Money;
+
+}  // namespace detail
 
 }  // namespace agota

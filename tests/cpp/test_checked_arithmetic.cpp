@@ -21,8 +21,8 @@ using agota::checked_neg;
 using agota::checked_sub;
 using agota::rescale_pow10;
 using agota::round_div;
-using agota::round_div_wide;
 using agota::RoundingMode;
+using agota::detail::round_div_wide;
 
 constexpr std::int64_t kMax = std::numeric_limits<std::int64_t>::max();
 constexpr std::int64_t kMin = std::numeric_limits<std::int64_t>::min();
@@ -178,9 +178,9 @@ TEST(WideIntermediate, ProductsExceedingInt64StayExact) {
                         static_cast<agota::detail::WideInt>(kMax));
     EXPECT_THROW(static_cast<void>(agota::detail::checked_narrow(huge)), std::overflow_error);
     // 1e15 * 1e15 = 1e30 overflows int64 but the scaled result 1e18 fits.
-    const auto scaled =
-        agota::round_div_wide(agota::detail::wide_mul(1000000000000000LL, 1000000000000000LL),
-                              1000000000000LL, RoundingMode::kNearestTiesEven);
+    const auto scaled = agota::detail::round_div_wide(
+        agota::detail::wide_mul(1000000000000000LL, 1000000000000000LL), 1000000000000LL,
+        RoundingMode::kNearestTiesEven);
     EXPECT_EQ(agota::detail::checked_narrow(scaled), 1000000000000000000LL);
     EXPECT_THROW(static_cast<void>(agota::detail::pow10_wide(39)), std::domain_error);
     EXPECT_THROW(static_cast<void>(agota::detail::pow10_wide(-1)), std::domain_error);
@@ -288,5 +288,72 @@ TEST(RoundingMode, InvalidEnumValuesAreRejectedOnEveryPath) {
     // validated there (review R4).
     EXPECT_THROW(static_cast<void>(rescale_pow10(5, 2, 2, invalid)), std::domain_error);
     EXPECT_THROW(static_cast<void>(rescale_pow10(1005, 3, 2, invalid)), std::domain_error);
-    EXPECT_THROW(static_cast<void>(rescale_pow10_wide(5, 2, 2, invalid)), std::domain_error);
+    EXPECT_THROW(static_cast<void>(agota::detail::rescale_pow10_wide(5, 2, 2, invalid)),
+                 std::domain_error);
+}
+
+namespace {
+// Detection traits (compile-time only) for the R9 type-protection regressions.
+template <typename N, typename D, typename = void>
+struct wide_div_ok : std::false_type {};
+template <typename N, typename D>
+struct wide_div_ok<N, D,
+                   std::void_t<decltype(agota::detail::round_div_wide(
+                       std::declval<N>(), std::declval<D>(), std::declval<RoundingMode>()))>>
+    : std::true_type {};
+
+template <typename V, typename F, typename T, typename = void>
+struct rescale_ok : std::false_type {};
+template <typename V, typename F, typename T>
+struct rescale_ok<
+    V, F, T,
+    std::void_t<decltype(agota::detail::rescale_pow10_wide(
+        std::declval<V>(), std::declval<F>(), std::declval<T>(), std::declval<RoundingMode>()))>>
+    : std::true_type {};
+
+template <typename E, typename = void>
+struct pow10_ok : std::false_type {};
+template <typename E>
+struct pow10_ok<E, std::void_t<decltype(agota::detail::pow10_wide(std::declval<E>()))>>
+    : std::true_type {};
+}  // namespace
+
+TEST(WideArithmetic, FloatingPointAndUnsafeInputsAreRejectedAtCompileTime) {
+    // Regression (review R9): the wide functions previously took numeric
+    // parameters that silently narrowed doubles (round_div_wide(5.9, 2, ...),
+    // rescale_pow10(1, 0.9, 2, ...)) and a value like 1e100 was undefined
+    // behaviour on conversion. Now only WideInt and exact-widening signed
+    // integers compile; scales are validated in their own type first.
+    static_assert(!wide_div_ok<double, int>::value);
+    static_assert(!wide_div_ok<double, double>::value);
+    static_assert(!wide_div_ok<int, unsigned int>::value);
+    static_assert(!wide_div_ok<bool, int>::value);
+    static_assert(wide_div_ok<int, int>::value);
+    static_assert(wide_div_ok<agota::detail::WideInt, std::int64_t>::value);
+    static_assert(wide_div_ok<std::int64_t, agota::detail::WideInt>::value);
+    static_assert(!rescale_ok<int, double, int>::value);
+    static_assert(!rescale_ok<int, unsigned int, int>::value);
+    static_assert(rescale_ok<int, int, int>::value);
+    static_assert(rescale_ok<std::int64_t, std::int64_t, int>::value);
+    static_assert(!pow10_ok<double>::value);
+    static_assert(pow10_ok<int>::value);
+    SUCCEED();
+}
+
+TEST(WideArithmetic, ScalesAreRangeCheckedBeforeNarrowing) {
+    // A huge signed scale must throw a domain error from its own int64 value,
+    // never be silently truncated into an int first.
+    const std::int64_t huge_scale = std::int64_t{1} << 40;
+    EXPECT_THROW(static_cast<void>(rescale_pow10(1, huge_scale, 2, RoundingMode::kNearestTiesEven)),
+                 std::domain_error);
+    EXPECT_THROW(static_cast<void>(rescale_pow10(1, 2, huge_scale, RoundingMode::kNearestTiesEven)),
+                 std::domain_error);
+    EXPECT_THROW(static_cast<void>(agota::detail::rescale_pow10_wide(
+                     1, huge_scale, 2, RoundingMode::kNearestTiesEven)),
+                 std::domain_error);
+    // The valid bound 38 passes range validation; the int64 result value then
+    // overflows and throws overflow_error (distinct, correct failure).
+    EXPECT_THROW(static_cast<void>(rescale_pow10(1, 0, 38, RoundingMode::kNearestTiesEven)),
+                 std::overflow_error);
+    EXPECT_EQ(rescale_pow10(1, 0, 18, RoundingMode::kNearestTiesEven), 1000000000000000000LL);
 }

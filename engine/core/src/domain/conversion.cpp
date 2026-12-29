@@ -4,10 +4,10 @@
 
 #include "engine_core/domain/identifiers.hpp"
 
-namespace agota {
+namespace agota::detail {
 
-auto CurrencyConversion::convert(const Money& source, const ExchangeRate& rate,
-                                 const RoundingMode rounding) -> Money {
+auto supplied_rate_convert(const Money& source, const ExchangeRate& rate,
+                           const RoundingMode rounding) -> Money {
     if (source.currency() != rate.source()) {
         throw std::invalid_argument("money currency does not match the rate's source currency");
     }
@@ -20,21 +20,24 @@ auto CurrencyConversion::convert(const Money& source, const ExchangeRate& rate,
     if (target_scale > kMaxSupportedScale || source_scale > kMaxSupportedScale) {
         throw std::domain_error("currency minor-unit scale too large for conversion intermediates");
     }
-    const detail::WideInt numerator =
-        detail::wide_mul(source.minor_units(), rate.numerator()) * detail::pow10_wide(target_scale);
-    const detail::WideInt denominator =
-        static_cast<detail::WideInt>(rate.denominator()) * detail::pow10_wide(source_scale);
+    const WideInt numerator =
+        wide_mul(source.minor_units(), rate.numerator()) * pow10_wide(target_scale);
+    const WideInt denominator = static_cast<WideInt>(rate.denominator()) * pow10_wide(source_scale);
     const std::int64_t converted_units =
-        detail::checked_narrow(round_div_wide(numerator, denominator, rounding));
+        checked_narrow(round_div_wide(numerator, denominator, rounding));
     return Money(rate.target(), converted_units);
 }
+
+}  // namespace agota::detail
+
+namespace agota {
 
 CurrencyConversion::CurrencyConversion(const Money source, const ExchangeRate rate,
                                        std::string rate_source, const Timestamp rate_timestamp,
                                        const Timestamp rate_available_from,
                                        const RoundingMode rounding)
     : source_(source),
-      converted_(convert(source, rate, rounding)),
+      converted_(detail::supplied_rate_convert(source, rate, rounding)),
       rate_(rate),
       rate_source_(detail::validate_opaque_id(rate_source)),
       rate_timestamp_(rate_timestamp),
