@@ -1,0 +1,470 @@
+// Durable delivery class: append-only event-journal records (P05 owns the
+// journal). Sequence numbers detect gaps; deterministic replay re-parses these
+// messages. Authoritative for committed INTERNAL events only — the broker
+// remains the authority for broker-side orders and fills (dual authority).
+syntax = "proto3";
+
+package agota.contracts.v1;
+
+import "agota/contracts/v1/critical.proto";
+import "agota/contracts/v1/financial_types.proto";
+import "agota/contracts/v1/telemetry.proto";
+
+// Market-data provenance record (ticks/bars/snapshots as journaled events, with
+// dual timestamps and quality flags).
+message MarketDataEvent {
+  MarketDataKind kind = 1;
+  InstrumentId instrument = 2;
+  MarketVenue venue = 3;
+  Timestamp event_time = 4;      // exchange-side
+  Timestamp received_time = 5;   // must be >= event_time
+  DataQuality quality = 6;
+  // detail must be present and match kind (validated).
+  oneof detail {
+    MarketTick tick = 7;
+    BarClose bar = 8;
+    MarketSnapshot snapshot = 9;
+  }
+}
+
+enum MarketDataKind {
+  MARKET_DATA_KIND_UNSPECIFIED = 0;
+  MARKET_DATA_KIND_TICK = 1;
+  MARKET_DATA_KIND_BAR = 2;
+  MARKET_DATA_KIND_SNAPSHOT = 3;
+}
+
+// A journaled intent to submit an order (pre-submission record; P13 idempotency
+// builds on it). Not a broker submission and not an acknowledgment.
+message OrderIntent {
+  EventId intent_id = 1;
+  OrderId order_id = 2;  // client-side id pre-allocated before submission
+  MarketVenue venue = 3;
+  InstrumentId instrument = 4;
+  OrderSide side = 5;
+  OrderType order_type = 6;
+  Quantity quantity = 7;
+  optional Price limit_price = 8;  // required for LIMIT, forbidden for MARKET
+  TimeInForce time_in_force = 9;
+  Timestamp created_at = 10;
+  optional ProposalId proposal_id = 11;  // set when derived from an approved proposal
+}
+
+enum OrderSide {
+  ORDER_SIDE_UNSPECIFIED = 0;
+  ORDER_SIDE_BUY = 1;
+  ORDER_SIDE_SELL = 2;
+}
+
+enum OrderType {
+  ORDER_TYPE_UNSPECIFIED = 0;
+  ORDER_TYPE_MARKET = 1;
+  ORDER_TYPE_LIMIT = 2;
+}
+
+enum TimeInForce {
+  TIME_IN_FORCE_UNSPECIFIED = 0;
+  TIME_IN_FORCE_DAY = 1;
+  TIME_IN_FORCE_IOC = 2;
+  TIME_IN_FORCE_FOK = 3;
+}
+
+// Broker/order-state update. UNKNOWN is a legitimate, preserved state meaning
+// "outcome unknown — reconcile"; it is never interpreted as filled, rejected or
+// cancelled. No order state machine lives here (P12 owns it).
+message OrderUpdate {
+  OrderId order_id = 1;
+  ExecutionState execution_state = 2;
+  Timestamp update_time = 3;
+  MarketVenue venue = 4;
+  InstrumentId instrument = 5;
+  optional EventId intent_id = 6;
+  optional string broker_order_id = 7;  // validated opaque identifier
+  optional Quantity cumulative_filled_quantity = 8;
+  optional Quantity leaves_quantity = 9;
+  optional string reason = 10;  // free-text broker/exchange reason, <= 4096 bytes
+}
+
+enum ExecutionState {
+  EXECUTION_STATE_UNSPECIFIED = 0;
+  EXECUTION_STATE_PENDING_NEW = 1;
+  EXECUTION_STATE_ACKNOWLEDGED = 2;
+  EXECUTION_STATE_PARTIALLY_FILLED = 3;
+  EXECUTION_STATE_FILLED = 4;
+  EXECUTION_STATE_CANCELLED = 5;
+  EXECUTION_STATE_REJECTED = 6;
+  EXECUTION_STATE_EXPIRED = 7;
+  EXECUTION_STATE_UNKNOWN = 8;
+}
+
+// Confirmed execution (single fill or average-priced fill batch). Fees carry
+// explicit currency; positive amounts = costs. FX conversions appear only as
+// journaled CurrencyConversionRecords, never inline here.
+message FillEvent {
+  FillId fill_id = 1;
+  OrderId order_id = 2;
+  MarketVenue venue = 3;
+  InstrumentId instrument = 4;
+  OrderSide side = 5;
+  Quantity quantity = 6;  // > 0
+  Price price = 7;        // > 0; execution price in the instrument's currency
+  Timestamp fill_time = 8;
+  repeated FeeLine fees = 9;
+  optional EventId intent_id = 10;
+}
+
+message FeeLine {
+  FeeKind kind = 1;
+  Money amount = 2;  // non-negative when validated (cost convention)
+}
+
+enum FeeKind {
+  FEE_KIND_UNSPECIFIED = 0;
+  FEE_KIND_BROKERAGE = 1;
+  FEE_KIND_TAX = 2;
+  FEE_KIND_EXCHANGE_FEE = 3;
+  FEE_KIND_REGULATORY = 4;
+  FEE_KIND_OTHER = 5;
+}
+
+// Position quantity change with its cause (trades, corporate actions,
+// settlement, corrections). Position accounting itself lives in P09.
+message PositionTransition {
+  InstrumentId instrument = 1;
+  MarketVenue venue = 2;
+  Quantity from_quantity = 3;
+  Quantity to_quantity = 4;
+  PositionChangeCause cause = 5;
+  Timestamp transition_time = 6;
+  optional EventId reference_id = 7;  // fill / corporate-action / correction link
+}
+
+enum PositionChangeCause {
+  POSITION_CHANGE_CAUSE_UNSPECIFIED = 0;
+  POSITION_CHANGE_CAUSE_TRADE = 1;
+  POSITION_CHANGE_CAUSE_CORPORATE_ACTION = 2;
+  POSITION_CHANGE_CAUSE_SETTLEMENT = 3;
+  POSITION_CHANGE_CAUSE_MANUAL_CORRECTION = 4;
+  POSITION_CHANGE_CAUSE_TRANSFER = 5;
+}
+
+// Corporate action announcement/effect. Ratio fields apply only to split/bonus
+// kinds; cash_amount only to cash dividends (validated).
+message CorporateActionEvent {
+  InstrumentId instrument = 1;
+  MarketVenue venue = 2;
+  CorporateActionKind action = 3;
+  Timestamp effective_at = 4;
+  optional int64 ratio_numerator = 5;    // > 0; post-action quantity per pre-action quantity; != denominator
+  optional int64 ratio_denominator = 6;  // > 0
+  optional Money cash_amount = 7;        // per-share gross amount
+  optional Timestamp record_date = 8;
+  optional string notes = 9;             // <= 4096 bytes
+}
+
+enum CorporateActionKind {
+  CORPORATE_ACTION_KIND_UNSPECIFIED = 0;
+  CORPORATE_ACTION_KIND_STOCK_SPLIT = 1;
+  CORPORATE_ACTION_KIND_REVERSE_SPLIT = 2;
+  CORPORATE_ACTION_KIND_DIVIDEND_CASH = 3;
+  CORPORATE_ACTION_KIND_BONUS_ISSUE = 4;
+  CORPORATE_ACTION_KIND_RIGHTS_ISSUE = 5;
+  CORPORATE_ACTION_KIND_SYMBOL_CHANGE = 6;
+  CORPORATE_ACTION_KIND_DELISTING = 7;
+}
+
+// Settlement state for an instrument position (India T+1; US T+1; legacy T+2).
+message SettlementStateEvent {
+  InstrumentId instrument = 1;
+  MarketVenue venue = 2;
+  SettlementCycle cycle = 3;
+  Quantity settled_quantity = 4;
+  Quantity pending_quantity = 5;
+  Timestamp settlement_date = 6;
+  optional Money cash_settlement = 7;
+}
+
+enum SettlementCycle {
+  SETTLEMENT_CYCLE_UNSPECIFIED = 0;
+  SETTLEMENT_CYCLE_T_PLUS_1 = 1;
+  SETTLEMENT_CYCLE_T_PLUS_2 = 2;
+}
+
+// FX mark with plane tagging (A-33): the ACCOUNTING plane is the pinned daily
+// reference used by equity consolidation; the RISK plane uses fresher marks and
+// fails closed independently. available_from >= mark_time (validated).
+message FXMarkEvent {
+  ExchangeRate rate = 1;
+  FxPlane plane = 2;
+  Timestamp mark_time = 3;
+  Timestamp available_from = 4;
+  string rate_source = 5;  // validated opaque identifier
+}
+
+enum FxPlane {
+  FX_PLANE_UNSPECIFIED = 0;
+  FX_PLANE_ACCOUNTING = 1;
+  FX_PLANE_RISK = 2;
+}
+
+// Portfolio equity checkpoint (A-34 four-level taxonomy). Equity is the
+// consolidated marked-to-market INR figure after costs. Deposit/withdrawal/
+// correction figures are carried so economic P&L is distinguishable from
+// bookkeeping flows at every checkpoint (reward formula inputs, REWARD_DESIGN).
+message EquityCheckpoint {
+  EventId checkpoint_id = 1;
+  CheckpointLevel level = 2;
+  Timestamp as_of = 3;
+  Money equity = 4;  // currency must be INR (canonical consolidation)
+  optional Money deposits = 5;      // external inflows in the interval, >= 0
+  optional Money withdrawals = 6;   // external outflows in the interval, >= 0
+  optional Money corrections = 7;   // signed sum of non-reward corrections
+  optional Market market = 8;       // required for PERIODIC/MARKET_CLOSE, forbidden otherwise
+  optional Money previous_equity = 9;
+  optional string reward_config_hash = 10;  // validated opaque identifier
+}
+
+enum CheckpointLevel {
+  CHECKPOINT_LEVEL_UNSPECIFIED = 0;
+  CHECKPOINT_LEVEL_PERIODIC = 1;
+  CHECKPOINT_LEVEL_MARKET_CLOSE = 2;
+  CHECKPOINT_LEVEL_GLOBAL_DAILY = 3;
+  CHECKPOINT_LEVEL_EPISODE_TERMINAL = 4;
+}
+
+// Reward point event (reference; P18 computes, P09 emits checkpoints). Carries
+// checkpoint + configuration references and separated financial vs penalty
+// components. NO reward computation happens here and no coefficients are
+// finalized — this is the durable record shape.
+//
+// Points representation (proposed, exact): signed int64 MICRO-POINTS at 10^-6
+// points (e.g. +10.00 points = +10_000_000). Fixed-point integers everywhere;
+// no floats. Penalties are <= 0; the financial component is freely signed.
+message RewardEvent {
+  EventId reward_id = 1;
+  EventId checkpoint_id = 2;  // required reference
+  string reward_config_hash = 3;  // required configuration/version reference
+  int64 financial_points_micro = 4;
+  int64 penalty_drawdown_micro = 5;   // <= 0
+  int64 penalty_exposure_micro = 6;   // <= 0
+  int64 penalty_violation_micro = 7;  // <= 0
+  optional int64 risk_efficiency_micro = 8;  // diagnostic only (A-09 weight 0)
+  repeated string input_event_references = 9;  // validated opaque identifiers
+  optional string episode_id = 10;
+}
+
+// Risk-engine violation record (attempted violations only; the risk engine
+// blocks regardless — points can never buy exposure).
+message RiskViolationEvent {
+  EventId violation_id = 1;
+  string violated_policy = 2;  // validated opaque identifier (P14 policy registry)
+  ViolationSeverity severity = 3;
+  Timestamp detection_time = 4;
+  optional ProposalId proposal_id = 5;
+  optional string detail = 6;  // <= 4096 bytes
+  optional OrderAction blocked_action = 7;
+}
+
+enum ViolationSeverity {
+  VIOLATION_SEVERITY_UNSPECIFIED = 0;
+  VIOLATION_SEVERITY_SOFT = 1;
+  VIOLATION_SEVERITY_HARD = 2;
+}
+
+// Provenance-stamped evidence item, reused across experience and intelligence
+// records. Timestamp relations: available_from >= published_at; expires_at >
+// available_from (both validated when present).
+message EvidenceItem {
+  string reference = 1;  // validated opaque identifier (artifact/journal reference)
+  string source = 2;     // provenance; validated opaque identifier
+  optional Timestamp published_at = 3;
+  optional Timestamp available_from = 4;
+  optional Timestamp expires_at = 5;
+  optional int64 confidence_micro = 6;  // 0..1,000,000
+}
+
+// An alternative the agent considered and did not select.
+message AlternativeConsidered {
+  string label = 1;  // validated opaque identifier
+  optional int64 expected_return_bps = 2;
+  optional int64 estimated_risk_bps = 3;
+  optional int64 confidence_micro = 4;
+}
+
+enum DecisionOutcome {
+  DECISION_OUTCOME_UNSPECIFIED = 0;
+  DECISION_OUTCOME_POSITIVE = 1;
+  DECISION_OUTCOME_NEGATIVE = 2;
+  DECISION_OUTCOME_NEUTRAL = 3;
+  DECISION_OUTCOME_EXPIRED_UNACTIONED = 4;
+}
+
+// Full decision context for audit, deterministic replay and future
+// decision-time-only consumption. Records what was known and considered; the
+// risk verdict and outcome are optional references that must be known values
+// when present.
+message DecisionExperienceRecord {
+  DecisionId decision_id = 1;
+  Timestamp decided_at = 2;
+  string originating_agent = 3;
+  optional ProposalId proposal_id = 4;
+  optional EventId risk_decision_id = 5;
+  repeated EvidenceItem evidence = 6;
+  repeated AlternativeConsidered alternatives_considered = 7;
+  optional RiskVerdict verdict = 8;        // if present: APPROVED or REJECTED only
+  optional DecisionOutcome outcome = 9;    // if present: non-UNSPECIFIED
+  repeated EventId reward_event_references = 10;
+  optional string thesis_reference = 11;
+  optional int64 expected_return_bps = 12;
+  optional int64 estimated_risk_bps = 13;
+  optional int64 confidence_micro = 14;
+}
+
+// Inter-agent intelligence exchange (findings, signals, hypotheses, analyses).
+// Provenance-stamped, versioned, expiring. Decision-time-only consumption rule:
+// only content with available_from <= decision time may inform decisions.
+message IntelligenceExchangeEvent {
+  EventId exchange_id = 1;
+  string from_agent = 2;  // validated opaque identifiers
+  string to_agent = 3;
+  IntelKind kind = 4;
+  optional string subject = 5;  // <= 512 bytes
+  string payload_reference = 6;  // validated opaque identifier (artifact ref)
+  EvidenceItem provenance = 7;   // required
+  optional string content_version = 8;  // validated opaque identifier
+  optional CorrelationId correlation_id = 9;
+}
+
+enum IntelKind {
+  INTEL_KIND_UNSPECIFIED = 0;
+  INTEL_KIND_FINDING = 1;
+  INTEL_KIND_SIGNAL = 2;
+  INTEL_KIND_HYPOTHESIS = 3;
+  INTEL_KIND_ANALYSIS = 4;
+}
+
+// Position thesis and its evolving validity state.
+message ThesisRecordEvent {
+  string thesis_id = 1;  // validated opaque identifier
+  optional InstrumentId instrument = 2;
+  ThesisType thesis_type = 3;
+  string statement = 4;  // non-empty, <= 4096 bytes
+  Timestamp created_at = 5;
+  ThesisValidity validity_state = 6;
+  repeated string evidence_references = 7;  // validated opaque identifiers
+  optional string superseded_by = 8;  // thesis id this record supersedes/is superseded by
+}
+
+enum ThesisType {
+  THESIS_TYPE_UNSPECIFIED = 0;
+  THESIS_TYPE_ENTRY = 1;
+  THESIS_TYPE_HOLD_REVIEW = 2;
+  THESIS_TYPE_EXIT = 3;
+  THESIS_TYPE_MARKET_REGIME = 4;
+}
+
+enum ThesisValidity {
+  THESIS_VALIDITY_UNSPECIFIED = 0;
+  THESIS_VALIDITY_PROPOSED = 1;
+  THESIS_VALIDITY_ACTIVE = 2;
+  THESIS_VALIDITY_WEAKENED = 3;
+  THESIS_VALIDITY_INVALIDATED = 4;
+  THESIS_VALIDITY_RETIRED = 5;
+  THESIS_VALIDITY_EXPIRED = 6;
+}
+
+// Receipt of an inbound signal (agent-to-agent, news, computed). available_from
+// >= received_at (validated) — when the system could first act on the signal.
+message SignalReceivedEvent {
+  EventId signal_id = 1;
+  string source = 2;  // validated opaque identifier
+  SignalKind kind = 3;
+  string payload_reference = 4;  // validated opaque identifier
+  Timestamp received_at = 5;
+  Timestamp available_from = 6;
+  optional CorrelationId correlation_id = 7;
+}
+
+enum SignalKind {
+  SIGNAL_KIND_UNSPECIFIED = 0;
+  SIGNAL_KIND_AGENT_TO_AGENT = 1;
+  SIGNAL_KIND_NEWS = 2;
+  SIGNAL_KIND_COMPUTED = 3;
+}
+
+// Bookkeeping/economic correction record. reward_treatment is REQUIRED
+// (UNSPECIFIED rejected): corrections move equity, and the explicit flag keeps
+// them out of exactly one reward view — never both, never neither (A-34).
+message CorrectionEvent {
+  EventId correction_id = 1;
+  CorrectionKind kind = 2;
+  Money amount = 3;  // signed equity effect (positive = equity-increasing)
+  RewardTreatment reward_treatment = 4;
+  Timestamp finalized_at = 5;
+  optional EventId checkpoint_reference = 6;
+  optional string notes = 7;  // <= 4096 bytes
+  optional bool external = 8;  // broker/exchange-originated correction
+}
+
+enum CorrectionKind {
+  CORRECTION_KIND_UNSPECIFIED = 0;
+  CORRECTION_KIND_BROKER_ERROR = 1;
+  CORRECTION_KIND_FEE_MIS_BILLING = 2;
+  CORRECTION_KIND_MIS_POSTED_FILL = 3;
+  CORRECTION_KIND_DATA_FIX = 4;
+  CORRECTION_KIND_CORPORATE_ACTION_ADJUSTMENT = 5;
+}
+
+enum RewardTreatment {
+  REWARD_TREATMENT_UNSPECIFIED = 0;
+  REWARD_TREATMENT_REWARD_EXCLUDED = 1;
+  REWARD_TREATMENT_REWARD_INCLUDED = 2;
+}
+
+// Journaled currency conversion (multi-currency rule): conversions appear only
+// as explicit conversion records with their rate source and timestamps — never
+// as implicit inline conversion.
+message CurrencyConversionEvent {
+  CurrencyConversionRecord record = 1;
+}
+
+// Trading-session lifecycle transitions for both markets.
+message SessionEvent {
+  Market market = 1;
+  SessionState state = 2;
+  Timestamp session_date = 3;  // UTC midnight of the session date
+  Timestamp transition_time = 4;
+  optional Exchange venue = 5;
+  optional string detail = 6;  // <= 4096 bytes
+}
+
+enum SessionState {
+  SESSION_STATE_UNSPECIFIED = 0;
+  SESSION_STATE_PRE_OPEN = 1;
+  SESSION_STATE_OPEN = 2;
+  SESSION_STATE_CLOSED = 3;
+  SESSION_STATE_HOLIDAY = 4;
+  SESSION_STATE_HALF_DAY = 5;
+}
+
+// Configuration activation record (P06 typed config; the agent can never write
+// config — this event only records activation).
+message ConfigVersionEvent {
+  ConfigKind config_kind = 1;
+  string config_hash = 2;  // required; validated opaque identifier
+  optional uint64 version = 3;
+  Timestamp activated_at = 4;
+  string activated_by = 5;  // validated opaque identifier
+  optional string superseded_hash = 6;
+  optional string notes = 7;  // <= 4096 bytes
+}
+
+enum ConfigKind {
+  CONFIG_KIND_UNSPECIFIED = 0;
+  CONFIG_KIND_RISK = 1;
+  CONFIG_KIND_REWARD = 2;
+  CONFIG_KIND_SESSIONS = 3;
+  CONFIG_KIND_CURRENCIES = 4;
+  CONFIG_KIND_UNIVERSE = 5;
+  CONFIG_KIND_ENGINE = 6;
+}

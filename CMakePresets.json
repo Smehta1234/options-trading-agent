@@ -24,6 +24,14 @@
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
     },
     {
+      "name": "codegen",
+      "inherits": "base",
+      "cacheVariables": {
+        "CMAKE_BUILD_TYPE": "Release",
+        "AGOTA_BUILD_TESTS": "OFF"
+      }
+    },
+    {
       "name": "sanitize",
       "inherits": "base",
       "cacheVariables": {
@@ -44,6 +52,7 @@
   "buildPresets": [
     { "name": "debug", "configurePreset": "debug" },
     { "name": "release", "configurePreset": "release" },
+    { "name": "codegen", "configurePreset": "codegen" },
     { "name": "sanitize", "configurePreset": "sanitize" },
     { "name": "tsan", "configurePreset": "tsan" }
   ],

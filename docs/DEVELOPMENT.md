@@ -46,10 +46,11 @@ cmake --preset tsan     && cmake --build --preset tsan     && ctest --preset tsa
 
 ```bash
 bash scripts/uv-isolated.sh sync --locked                  # create .venv from the committed lockfile
+bash scripts/gen_contracts.sh                              # generate contract bindings (P03; needed before pytest/mypy)
 bash scripts/uv-isolated.sh run pytest --cov               # tests + coverage
 bash scripts/uv-isolated.sh run ruff check .               # lint
 bash scripts/uv-isolated.sh run ruff format --check .      # format check
-bash scripts/uv-isolated.sh run mypy intel research learning tests/py scripts
+bash scripts/uv-isolated.sh run mypy agota_contracts intel research learning tests/py scripts
 ```
 
 - **Isolation design (canonical):** `scripts/uv-isolated.sh` strips every ambient
@@ -139,6 +140,55 @@ suppression is used.
   printable ASCII), tag-typed so unrelated ID types cannot be interchanged.
 - Formatting is locale-independent everywhere (`"INR -5.00"`, `"USD 150.125000"`,
   `"2.000000"`); digits are emitted manually, never via stream/locale facets.
+
+### Protobuf contracts (P03, `contracts/`)
+
+- **Canonical schemas:** `contracts/proto/agota/contracts/v1/*.proto` (package
+  `agota.contracts.v1`); field inventory, delivery-class metadata matrix and
+  validation rules are registered in [DATA_CONTRACTS.md](DATA_CONTRACTS.md).
+- **Pinned dependency:** protobuf **v37.1** — `protoc` and the C++ runtime are
+  built from the official repository at that exact tag
+  (`contracts/CMakeLists.txt`, FetchContent, no submodules needed since v37
+  vendors abseil/utf8_range in-tree); the Python runtime is pinned to the same
+  release line, **protobuf==7.37.1** in `pyproject.toml`. The two pins must be
+  upgraded together (generated code checks the runtime version at import).
+- **Generation (never committed):**
+
+  ```bash
+  bash scripts/gen_contracts.sh                                  # Python bindings -> build/generated-python
+  cmake --preset release && cmake --build --preset release       # C++ bindings per build tree
+  python3 -I contracts/testing/gen_goldens.py --check            # golden fixture determinism
+  ```
+
+  Python bindings land in the preset-independent path `build/generated-python`
+  (on `pytest`/`mypy` paths via `pyproject.toml`); C++ bindings land in
+  `build/<preset>/generated/contracts/cpp`. The `codegen` CMake preset
+  (Release, tests off) exists for generation without a test build.
+- **First-party policy:** the handwritten validator
+  (`contracts/cpp/{include,src}`, `agota_contracts/`, test suites) is held to
+  the full warning-as-error and sanitizer policy; the generated bindings and
+  protobuf itself are excluded as third-party code (headers marked SYSTEM),
+  never suppressing warnings for handwritten code.
+- **Golden fixtures:** `contracts/testing/goldens/` (committed) are authored by
+  `contracts/testing/gen_goldens.py`, which hand-encodes the protobuf wire
+  format with no protobuf dependency — independent of both language runtimes.
+  Both languages must parse, validate and re-serialize each fixture
+  byte-identically and agree on every rejection rule.
+- **Cross-language round trips:** `tests/py/test_cross_language.py` drives the
+  C++ tool (`build/release/contracts/agota_contracts_xlang`) in both
+  directions; CI sets `AGOTA_REQUIRE_XLANG=1` so a missing tool or bindings
+  fails the `integration-smoke` job instead of skipping.
+- **Known limitation:** the Python side currently consumes the generated
+  `agota.*` namespace from the git-ignored generation path; production
+  packaging of generated Python code lands with the first part that needs it at
+  runtime (P05/P47).
+
+### Review policy (recorded per P03 directive)
+
+Claude owns implementation and its tests. ChatGPT independently reviews the
+code and executes additional scenario-specific, adversarial and integration
+tests before recommending merge; the owner merges. Reviews are not GitHub
+approvals from the implementation tool's identity (see Governance above).
 
 ### Conventions
 
