@@ -2,7 +2,7 @@ cmake_minimum_required(VERSION 3.25)
 
 project(agota
   VERSION 0.1.0
-  DESCRIPTION "Autonomous options trading agent - C++ engine"
+  DESCRIPTION "Autonomous global stock trading agent - C++ engine"
   LANGUAGES CXX
 )
 
