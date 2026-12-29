@@ -107,7 +107,7 @@ options-era design resolved or marked historical.*
 | ID | Part | Deps | Est. lines | Status |
 |---|---|---|---|---|
 | P01 | Docs-only architecture revision (all authoritative docs; provider/data feasibility annex → `docs/PROVIDER_ANNEX.md`; checkpoint taxonomy + worked INR/USD reconciliation; research-integrity standards; delivery-semantics corrections; this backlog) | — | 1,500–3,500 | COMPLETED |
-| P01b | **Single final pre-implementation PR (review R8):** repository backlog-dependency-validator script + CI integration (topological order, strict ordering, no mandatory→optional deps, critical paths — inside the required `governance` job) + remaining essential engineering-governance preparation (required-checks confirmation list for the NP/PROD rulesets; governance residue). No further standalone planning PRs before P02 | P01 | 150–350 | PR_OPEN |
+| P01b | **Single final pre-implementation PR (review R8):** repository backlog-dependency-validator script + CI integration (topological order, strict ordering, no mandatory→optional deps, critical paths — inside the required `governance` job) + remaining essential engineering-governance preparation (required-checks confirmation list for the NP/PROD rulesets; governance residue). No further standalone planning PRs before P02 | P01 | 150–350 | COMPLETED |
 
 ## S2 — Engineering foundation (completion)
 
@@ -116,7 +116,7 @@ impossible; no network/broker/LLM anywhere; sanitizers clean.*
 
 | ID | Part | Deps | Est. lines | Status |
 |---|---|---|---|---|
-| P02 | Multi-currency domain value types: per-currency fixed-point Money (scale-integer, no floats), Price, Quantity, Timestamp, IDs, CurrencyCode, explicit Conversion record; overflow/rounding policy. Out: conversion sources (P11). Reuse: supersedes M1.T2.S1. Tests: property tests (rounding/overflow), mixed-currency arithmetic rejected. Safety: money cannot silently mix currencies. Accept: golden arithmetic vectors; sanitizers clean. **Sequencing: must not begin before P01b is merged and verified on `np` (review R6)** | P01b | 700–1,000 | PLANNED |
+| P02 | Multi-currency domain value types: per-currency fixed-point Money (scale-integer, no floats), Price, Quantity, Timestamp, IDs, CurrencyCode, explicit Conversion record; overflow/rounding policy. Out: conversion sources (P11). Reuse: supersedes M1.T2.S1. Tests: property tests (rounding/overflow), mixed-currency arithmetic rejected. Safety: money cannot silently mix currencies. Accept: golden arithmetic vectors; sanitizers clean. **Sequencing: must not begin before P01b is merged and verified on `np` (review R6)** | P01b | 700–1,000 | PR_OPEN |
 | P03 | Protobuf contracts (equity/multi-currency shaped, ~16+ classes incl. CorporateAction, SettlementState, FXMark, DecisionExperienceRecord, IntelligenceExchange, ThesisRecord, Correction, RewardEvent, RiskViolation); versioning; unknown versions rejected; C++/Python codegen; golden round-trip | P02 | 500–900 | PLANNED |
 | P04 | Clock + event engine: injectable real/sim clocks, canonical ordering, single-writer loop, bounded queues; wall-clock reads banned outside clock module (CI-enforced). Reuse: M1.T3.S1 | P02 | 700–1,000 | PLANNED |
 | P05 | Event journal + replay: JSONL behind abstraction, sequence numbers, checksums, partial-write/corruption detection, durable-write boundaries, checkpoint semantics, deterministic replay; tail-event limitation documented (absorbs M4.T3.S1 WAL intent) | P04 | 800–1,200 | PLANNED |

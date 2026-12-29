@@ -89,6 +89,57 @@ history scan even though the tree scan is clean (demonstrated in the PR #7 revie
 response). Findings always fail CI; output is redacted; no baseline/allowlist
 suppression is used.
 
+### Domain value types (P02, `engine/core/include/engine_core/domain/`)
+
+- **Money:** signed int64 minor units + explicit `CurrencyCode`; per-currency scales
+  (INR/USD: 2 decimals) defined centrally in `currency.hpp` — adding a currency is a
+  table change, never new arithmetic. No floating-point construction (deleted
+  constrained-template overloads reject it at compile time); mixed-currency
+  arithmetic and ordering throw `std::invalid_argument`; equality compares currency
+  identity (USD 5 != INR 5).
+- **FinancialInteger (input-type contract):** every public numeric construction and
+  checked-arithmetic entry point accepts only signed integers no wider than int64.
+  Unsigned (uint64 wrap-around), bool, floating-point and 128-bit arguments are
+  rejected at compile time; smaller signed types widen exactly. Invalid enum values
+  (`CurrencyCode`, `RoundingMode`) are rejected at runtime on every path, including
+  exact-value early returns, and scale lookup is safe for any enum value.
+- **Price / Quantity:** non-negative int64 fixed point at 10^-6; Quantity supports
+  fractional amounts for accounting only (never fractional-share *trading*) and its
+  subtraction can never go negative. The two are not constructible from Money or
+  each other.
+- **Notional:** pure `notional(Price, Quantity, RoundingMode)` — exact product on a
+  128-bit wide intermediate, rounded exactly once at the Money boundary, overflow
+  detected throughout (representable results are returned even when a plain int64
+  intermediate would have wrapped; unrepresentable results throw).
+- **Rounding:** one shared policy (`RoundingMode`: toward-zero / floor / ceiling /
+  nearest-ties-even); every precision-losing operation takes the mode explicitly;
+  accounting examples use nearest-ties-even; behaviour is verified symmetric for
+  positive and negative values, and the wide divide is overflow-safe across the full
+  128-bit domain (the ties-even comparison never doubles the remainder).
+- **FX rates:** `ExchangeRate` is a validated, currency-pair-aware positive rational
+  (numerator/denominator = target units per source unit, terms ≤ 10^15). Conversions
+  require the Money currency to match the rate's source currency and produce the
+  rate's target currency — reversed or mismatched pairs are rejected. Records
+  (`CurrencyConversion`) preserve all reproduction inputs; production conversions go
+  through records (journaled from P05).
+- **Errors:** `std::invalid_argument` (malformed input, mixed currency, invalid
+  pair/metadata), `std::domain_error` (negative Price/Quantity, quantity underflow,
+  invalid divisor, unknown currency or rounding-mode enum), `std::overflow_error`
+  (unrepresentable results). Failures throw — never a misleading zero or partial
+  financial result.
+- **Id / record semantics:** identifiers and conversion records are copy-only
+  (moves fall back to copies) so no moved-from state can violate the
+  every-Id-validated / audited-record invariants.
+- **Portability:** the wide intermediate is 128-bit `__int128`, isolated in
+  `agota::detail` in `checked_arithmetic.hpp` (the only file that names it); verified
+  on Apple Clang (macOS arm64) and expected on GCC/Clang Linux CI runners; not
+  portable to MSVC. Overflow builtins (`__builtin_*_overflow`) are GNU/Clang-only.
+- **Timestamp:** int64 UTC epoch nanoseconds, pure value type — no clock reads
+  (clocks belong to P04). **IDs:** validated opaque strings (non-empty, ≤ 64
+  printable ASCII), tag-typed so unrelated ID types cannot be interchanged.
+- Formatting is locale-independent everywhere (`"INR -5.00"`, `"USD 150.125000"`,
+  `"2.000000"`); digits are emitted manually, never via stream/locale facets.
+
 ### Conventions
 
 - C++: `.clang-format` (run `clang-format -i <file>`); `.clang-tidy` exists but is

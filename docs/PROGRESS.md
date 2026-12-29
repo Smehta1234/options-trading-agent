@@ -4,6 +4,24 @@
 > Entries before 2026-12-27 use options-era milestone identifiers (historical record;
 > see the supersession map in TASK_BACKLOG).
 
+## 2026-12-29 — P01b merged; P02 in review
+
+- **P01b COMPLETED:** merged to `np` (PR #9, merge commit `8134871`); NP validation
+  green (CI + NP CD stub `success` on `8134871`). Review rounds R1–R5 plus two final
+  issues resolved in-PR: mandatory declared validation block, `APPROVED_GRAPH`
+  manifest + sha256 fingerprint binding, clean CLI failure paths, stage-strict table
+  shape validation (S1–S11 five columns, S12 four).
+- **Rulesets updated by explicit owner authorization:** NP Protection (28288369) and
+  PROD Protection (28288565) now require all eight CI checks; API read-back verified
+  (K-01 resolved).
+- **P02 PR_OPEN** (branch `feat/p02-domain-types`, PR #10): multi-currency domain
+  value types in C++20 — CurrencyCode (central scale table), fixed-point Money
+  (int64 minor units, no floats), non-negative Price/Quantity (10^-6), checked
+  notional on a 128-bit wide intermediate, shared RoundingMode policy, checked
+  arithmetic, Timestamp, seven tag-typed validated IDs, explicit CurrencyConversion
+  record. Golden vectors computed with an independent exact reference; boundary,
+  failure and deterministic property tests included.
+
 ## 2026-12-27 — P01 merged; P01b pre-implementation setup
 
 - **P01 COMPLETED:** docs-only architecture revision merged to `np` (PR #8, merge
@@ -55,10 +73,10 @@
 
 ## Current
 
-- **Stage:** S1 — Architecture revision (P01 COMPLETED). **Part:** P01b — IN_REVIEW
-  (branch `chore/p01b-pre-implementation`) — the single final pre-implementation PR.
-- Next pending: **P02 — Multi-currency domain value types** (first application
-  part), only after P01b is merged and NP-verified, on explicit authorization.
+- **Stage:** S2 — Engineering foundation. **Part:** P02 — PR_OPEN (branch
+  `feat/p02-domain-types`, PR #10).
+- Next pending: P02 review → all eight required CI checks green → owner merges →
+  NP validation → then P03/P04 authorization.
 
 ## 2026-11-28 — M1.T1 combined infrastructure (S2+S3+S4)
 
