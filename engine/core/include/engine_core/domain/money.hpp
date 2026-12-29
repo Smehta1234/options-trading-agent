@@ -20,8 +20,12 @@ namespace agota {
 
 class Money {
 public:
-    Money(CurrencyCode currency, std::int64_t minor_units)
-        : currency_(currency), minor_units_(minor_units) {}
+    // Signed integer amount; unsigned, bool, floating-point and 128-bit
+    // arguments are rejected at compile time (FinancialInteger), invalid
+    // currency values at runtime (require_valid_currency).
+    template <FinancialInteger T>
+    Money(CurrencyCode currency, T minor_units)
+        : currency_(require_valid_currency(currency)), minor_units_(minor_units) {}
 
     // Floating-point financial construction is rejected at compile time (the
     // constrained template only participates in overload resolution for

@@ -97,6 +97,12 @@ suppression is used.
   constrained-template overloads reject it at compile time); mixed-currency
   arithmetic and ordering throw `std::invalid_argument`; equality compares currency
   identity (USD 5 != INR 5).
+- **FinancialInteger (input-type contract):** every public numeric construction and
+  checked-arithmetic entry point accepts only signed integers no wider than int64.
+  Unsigned (uint64 wrap-around), bool, floating-point and 128-bit arguments are
+  rejected at compile time; smaller signed types widen exactly. Invalid enum values
+  (`CurrencyCode`, `RoundingMode`) are rejected at runtime on every path, including
+  exact-value early returns, and scale lookup is safe for any enum value.
 - **Price / Quantity:** non-negative int64 fixed point at 10^-6; Quantity supports
   fractional amounts for accounting only (never fractional-share *trading*) and its
   subtraction can never go negative. The two are not constructible from Money or
@@ -104,15 +110,26 @@ suppression is used.
 - **Notional:** pure `notional(Price, Quantity, RoundingMode)` — exact product on a
   128-bit wide intermediate, rounded exactly once at the Money boundary, overflow
   detected throughout (representable results are returned even when a plain int64
-  intermediate would have wrapped).
+  intermediate would have wrapped; unrepresentable results throw).
 - **Rounding:** one shared policy (`RoundingMode`: toward-zero / floor / ceiling /
   nearest-ties-even); every precision-losing operation takes the mode explicitly;
   accounting examples use nearest-ties-even; behaviour is verified symmetric for
-  positive and negative values.
+  positive and negative values, and the wide divide is overflow-safe across the full
+  128-bit domain (the ties-even comparison never doubles the remainder).
+- **FX rates:** `ExchangeRate` is a validated, currency-pair-aware positive rational
+  (numerator/denominator = target units per source unit, terms ≤ 10^15). Conversions
+  require the Money currency to match the rate's source currency and produce the
+  rate's target currency — reversed or mismatched pairs are rejected. Records
+  (`CurrencyConversion`) preserve all reproduction inputs; production conversions go
+  through records (journaled from P05).
 - **Errors:** `std::invalid_argument` (malformed input, mixed currency, invalid
-  rate/pair/metadata), `std::domain_error` (negative Price/Quantity, quantity
-  underflow, invalid divisor), `std::overflow_error` (unrepresentable results).
-  Failures throw — never a misleading zero or partial financial result.
+  pair/metadata), `std::domain_error` (negative Price/Quantity, quantity underflow,
+  invalid divisor, unknown currency or rounding-mode enum), `std::overflow_error`
+  (unrepresentable results). Failures throw — never a misleading zero or partial
+  financial result.
+- **Id / record semantics:** identifiers and conversion records are copy-only
+  (moves fall back to copies) so no moved-from state can violate the
+  every-Id-validated / audited-record invariants.
 - **Portability:** the wide intermediate is 128-bit `__int128`, isolated in
   `agota::detail` in `checked_arithmetic.hpp` (the only file that names it); verified
   on Apple Clang (macOS arm64) and expected on GCC/Clang Linux CI runners; not

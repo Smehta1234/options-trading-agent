@@ -47,6 +47,13 @@ public:
         return Id(detail::validate_opaque_id(raw));
     }
 
+    // Copy-only by design: a moved-from identifier would carry an empty string
+    // and break the validation invariant. Declaring the copy operations
+    // suppresses implicit moves, so moves are copies and no moved-from state
+    // exists.
+    Id(const Id&) = default;
+    auto operator=(const Id&) -> Id& = default;
+
     // Deterministic access to the exact validated text.
     [[nodiscard]] auto value() const -> const std::string& { return value_; }
 

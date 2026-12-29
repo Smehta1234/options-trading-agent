@@ -37,6 +37,24 @@ TEST(Price, FormattingAndConstruction) {
     EXPECT_EQ(Price::kScalePow10, 6);
 }
 
+TEST(Price, InvalidCurrencyIsRejectedAtConstruction) {
+    const auto invalid = static_cast<CurrencyCode>(255);
+    EXPECT_THROW(Price(invalid, 100), std::domain_error);
+    EXPECT_THROW(Price(invalid, 0), std::domain_error);
+}
+
+TEST(Notional, UnsignedAndBoolInputsAreRejectedAtCompileTime) {
+    static_assert(!std::is_constructible_v<Price, CurrencyCode, unsigned int>);
+    static_assert(!std::is_constructible_v<Price, CurrencyCode, std::uint64_t>);
+    static_assert(!std::is_constructible_v<Price, CurrencyCode, bool>);
+    static_assert(!std::is_constructible_v<Quantity, unsigned int>);
+    static_assert(!std::is_constructible_v<Quantity, std::uint64_t>);
+    static_assert(!std::is_constructible_v<Quantity, bool>);
+    static_assert(std::is_constructible_v<Quantity, int>);
+    static_assert(std::is_constructible_v<Quantity, std::int64_t>);
+    SUCCEED();
+}
+
 TEST(Price, Comparisons) {
     const Price a(CurrencyCode::USD, 100);
     const Price b(CurrencyCode::USD, 200);
@@ -47,7 +65,7 @@ TEST(Price, Comparisons) {
 }
 
 TEST(Quantity, ConstructionAndArithmetic) {
-          EXPECT_TRUE(Quantity(0).is_zero());
+    EXPECT_TRUE(Quantity(0).is_zero());
     EXPECT_THROW(Quantity(-1), std::domain_error);
     EXPECT_EQ(Quantity::kScalePow10, 6);
 
@@ -107,14 +125,32 @@ TEST(Notional, OverflowSafeIntermediates) {
     EXPECT_EQ(notional(Price(CurrencyCode::USD, 9000000000000LL), Quantity(1000000000000LL),
                        RoundingMode::kNearestTiesEven),
               Money(CurrencyCode::USD, 900000000000000LL));
-    // Extreme units on both sides: 9223372036854775807 x 1e9 / 1e10 -> a
-    // half-way remainder; ties-even and ceiling round up (independently computed).
+    // Extreme units on both sides: 9223372036854775807 x 1e9 / 1e10 leaves a
+    // 0.7 minor-unit remainder (not a tie); nearest/ceiling round up,
+    // toward-zero truncates (independently computed).
     EXPECT_EQ(notional(Price(CurrencyCode::USD, kMax), Quantity(1000000000),
                        RoundingMode::kNearestTiesEven),
               Money(CurrencyCode::USD, 922337203685477581));
     EXPECT_EQ(
         notional(Price(CurrencyCode::USD, kMax), Quantity(1000000000), RoundingMode::kTowardZero),
         Money(CurrencyCode::USD, 922337203685477580));
+}
+
+TEST(Notional, FinalResultOverflowIsDetectedExplicitly) {
+    // price x quantity at int64 extremes: the exact notional is ~8.5e27 minor
+    // units, unrepresentable in int64 (independently computed) — every mode
+    // must throw, never return a wrapped or truncated value.
+    const Price max_price(CurrencyCode::USD, kMax);
+    const Quantity max_quantity(kMax);
+    EXPECT_THROW(
+        static_cast<void>(notional(max_price, max_quantity, RoundingMode::kNearestTiesEven)),
+        std::overflow_error);
+    EXPECT_THROW(static_cast<void>(notional(max_price, max_quantity, RoundingMode::kTowardZero)),
+                 std::overflow_error);
+    EXPECT_THROW(static_cast<void>(notional(max_price, max_quantity, RoundingMode::kFloor)),
+                 std::overflow_error);
+    EXPECT_THROW(static_cast<void>(notional(max_price, max_quantity, RoundingMode::kCeiling)),
+                 std::overflow_error);
 }
 
 TEST(Notional, FloatingPointConstructionIsRejectedAtCompileTime) {

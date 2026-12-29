@@ -22,8 +22,13 @@ class Price {
 public:
     static constexpr int kScalePow10 = 6;  // six decimal places
 
-    Price(CurrencyCode currency, std::int64_t units) : currency_(currency), units_(units) {
-        if (units < 0) {
+    // Signed integer units; unsigned, bool, floating-point and 128-bit
+    // arguments are rejected at compile time (FinancialInteger), invalid
+    // currency values at runtime (require_valid_currency).
+    template <FinancialInteger T>
+    Price(CurrencyCode currency, T units)
+        : currency_(require_valid_currency(currency)), units_(units) {
+        if (units_ < 0) {
             throw std::domain_error("price cannot be negative");
         }
     }

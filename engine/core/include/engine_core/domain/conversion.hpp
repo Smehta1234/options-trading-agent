@@ -1,11 +1,14 @@
 #pragma once
 
-// Explicit currency conversion record (P02). Preserves every input needed to
-// reproduce the calculation: source Money, target currency, the supplied
-// positive rational rate expressed as target-currency units per
-// source-currency unit (e.g. 83.125 INR per USD = 83125/1000), rate source,
-// rate timestamp, availability timestamp and rounding mode. Pure supplied-rate
-// arithmetic only: rate sourcing/freshness policy is P11, journaling is P05.
+// Explicit currency conversion (P02). ExchangeRate is a validated, currency-
+// pair-aware rate: it carries its source and target currencies independently,
+// so a rate intended for one direction can never be silently applied to the
+// opposite pair. CurrencyConversion preserves every input needed to reproduce
+// the calculation: source Money, the pair-aware rate, rate source, rate
+// timestamp, availability timestamp and rounding mode. Production conversions
+// must go through CurrencyConversion records (journaled from P05); convert()
+// is the pure supplied-rate operation a record reproduces. Rate sourcing and
+// freshness policy is P11, journaling is P05.
 
 #include <compare>
 #include <concepts>
@@ -23,33 +26,74 @@ namespace agota {
 // far inside 128 bits; every real FX rate quoted to sane precision fits easily.
 inline constexpr std::int64_t kMaxRateTerm = 1'000'000'000'000'000;  // 10^15
 
+// Validated positive rational rate for one explicit currency pair. Direction
+// convention: numerator/denominator = target-currency units per source-currency
+// unit (e.g. 83.125 INR per USD = 83125/1000 for the pair USD -> INR). Reversed
+// or same-currency pairs are rejected at construction.
+class ExchangeRate {
+public:
+    template <FinancialInteger N, FinancialInteger D>
+    ExchangeRate(CurrencyCode source, CurrencyCode target, N numerator, D denominator)
+        : source_(require_valid_currency(source)),
+          target_(require_valid_currency(target)),
+          numerator_(static_cast<std::int64_t>(numerator)),
+          denominator_(static_cast<std::int64_t>(denominator)) {
+        if (source_ == target_) {
+            throw std::invalid_argument(
+                "exchange rate requires distinct source and target currencies");
+        }
+        if (numerator_ < 1 || numerator_ > kMaxRateTerm || denominator_ < 1 ||
+            denominator_ > kMaxRateTerm) {
+            throw std::invalid_argument(
+                "exchange rate must be a positive rational with terms in [1, 10^15]");
+        }
+    }
+
+    // Floating-point rate arguments are rejected at compile time (they would
+    // narrow silently); rates are positive integer rationals.
+    template <std::floating_point N>
+    ExchangeRate(CurrencyCode, CurrencyCode, N, std::int64_t) = delete;
+    template <std::floating_point D>
+    ExchangeRate(CurrencyCode, CurrencyCode, std::int64_t, D) = delete;
+
+    [[nodiscard]] auto source() const -> CurrencyCode { return source_; }
+    [[nodiscard]] auto target() const -> CurrencyCode { return target_; }
+    [[nodiscard]] auto numerator() const -> std::int64_t { return numerator_; }
+    [[nodiscard]] auto denominator() const -> std::int64_t { return denominator_; }
+
+    friend auto operator==(const ExchangeRate&, const ExchangeRate&) -> bool = default;
+
+private:
+    CurrencyCode source_;
+    CurrencyCode target_;
+    std::int64_t numerator_;
+    std::int64_t denominator_;
+};
+
 class CurrencyConversion {
 public:
     // Validates everything up front and computes the converted Money exactly
-    // once. Throws std::invalid_argument for invalid rates, same-currency pairs
-    // or inconsistent metadata; std::overflow_error for unrepresentable results.
-    CurrencyConversion(Money source, CurrencyCode target, std::int64_t rate_numerator,
-                       std::int64_t rate_denominator, std::string rate_source,
+    // once: the Money's currency must equal the rate's source currency and the
+    // result is expressed in the rate's target currency. Throws
+    // std::invalid_argument for mismatched pairs or inconsistent metadata,
+    // std::domain_error for invalid enum values, std::overflow_error for
+    // unrepresentable results.
+    CurrencyConversion(Money source, ExchangeRate rate, std::string rate_source,
                        Timestamp rate_timestamp, Timestamp rate_available_from,
                        RoundingMode rounding);
 
-    // Floating-point rate arguments are rejected at compile time (they would
-    // narrow silently); rates are positive integer rationals. The constrained
-    // templates only participate in overload resolution for floating-point
-    // arguments, so integer arguments stay unambiguous.
-    template <std::floating_point Rate>
-    CurrencyConversion(Money, CurrencyCode, Rate, std::int64_t, std::string, Timestamp, Timestamp,
-                       RoundingMode) = delete;
-    template <std::floating_point Rate>
-    CurrencyConversion(Money, CurrencyCode, std::int64_t, Rate, std::string, Timestamp, Timestamp,
-                       RoundingMode) = delete;
+    // Copy-only (like Id): a moved-from record would carry an empty rate-source
+    // string and violate the audited-record invariant, and copies are cheap.
+    CurrencyConversion(const CurrencyConversion&) = default;
+    auto operator=(const CurrencyConversion&) -> CurrencyConversion& = default;
 
     [[nodiscard]] auto source_money() const -> const Money& { return source_; }
     [[nodiscard]] auto converted_money() const -> const Money& { return converted_; }
-    [[nodiscard]] auto from_currency() const -> CurrencyCode { return source_.currency(); }
-    [[nodiscard]] auto to_currency() const -> CurrencyCode { return to_currency_; }
-    [[nodiscard]] auto rate_numerator() const -> std::int64_t { return rate_numerator_; }
-    [[nodiscard]] auto rate_denominator() const -> std::int64_t { return rate_denominator_; }
+    [[nodiscard]] auto rate() const -> const ExchangeRate& { return rate_; }
+    [[nodiscard]] auto from_currency() const -> CurrencyCode { return rate_.source(); }
+    [[nodiscard]] auto to_currency() const -> CurrencyCode { return rate_.target(); }
+    [[nodiscard]] auto rate_numerator() const -> std::int64_t { return rate_.numerator(); }
+    [[nodiscard]] auto rate_denominator() const -> std::int64_t { return rate_.denominator(); }
     [[nodiscard]] auto rate_source() const -> const std::string& { return rate_source_; }
     [[nodiscard]] auto rate_timestamp() const -> Timestamp { return rate_timestamp_; }
     [[nodiscard]] auto rate_available_from() const -> Timestamp { return rate_available_from_; }
@@ -57,23 +101,15 @@ public:
 
     // The pure supplied-rate conversion the record performs:
     //   target_units = round(source_units * num/den * 10^target_scale / 10^source_scale)
-    // evaluated on a 128-bit wide intermediate and rounded exactly once.
-    [[nodiscard]] static auto convert(const Money& source, CurrencyCode target,
-                                      std::int64_t rate_numerator, std::int64_t rate_denominator,
+    // evaluated on a 128-bit wide intermediate and rounded exactly once. The
+    // Money currency must match the rate's source currency.
+    [[nodiscard]] static auto convert(const Money& source, const ExchangeRate& rate,
                                       RoundingMode rounding) -> Money;
-
-    // Floating-point rate arguments are rejected at compile time.
-    template <std::floating_point Rate>
-    static auto convert(const Money&, CurrencyCode, Rate, std::int64_t, RoundingMode) = delete;
-    template <std::floating_point Rate>
-    static auto convert(const Money&, CurrencyCode, std::int64_t, Rate, RoundingMode) = delete;
 
 private:
     Money source_;
     Money converted_;
-    CurrencyCode to_currency_;
-    std::int64_t rate_numerator_;
-    std::int64_t rate_denominator_;
+    ExchangeRate rate_;
     std::string rate_source_;
     Timestamp rate_timestamp_;
     Timestamp rate_available_from_;

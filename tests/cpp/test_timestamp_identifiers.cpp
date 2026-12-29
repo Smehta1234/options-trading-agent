@@ -10,6 +10,7 @@
 #include <stdexcept>
 #include <string>
 #include <type_traits>
+#include <utility>
 
 namespace {
 
@@ -44,7 +45,26 @@ TEST(Timestamp, ValueSemantics) {
 TEST(Timestamp, CompileTimeGuards) {
     static_assert(!std::is_convertible_v<std::int64_t, Timestamp>);
     static_assert(std::is_trivially_copyable_v<Timestamp>);
+    // Floating-point, unsigned and bool construction rejected; signed accepted.
+    static_assert(!std::is_constructible_v<Timestamp, float>);
+    static_assert(!std::is_constructible_v<Timestamp, double>);
+    static_assert(!std::is_constructible_v<Timestamp, long double>);
+    static_assert(!std::is_constructible_v<Timestamp, unsigned int>);
+    static_assert(!std::is_constructible_v<Timestamp, bool>);
+    static_assert(std::is_constructible_v<Timestamp, int>);
     SUCCEED();
+}
+
+TEST(Identifiers, MovesAreCopiesSoNoMovedFromStateExists) {
+    // Regression (review R7): moves fall back to copies, so the source keeps
+    // its validated value and no invalid moved-from identifier can exist.
+    const OrderId original = OrderId::parse("ORD-1");
+    const OrderId transferred = std::move(original);
+    EXPECT_EQ(original.value(), "ORD-1");
+    EXPECT_EQ(transferred.value(), "ORD-1");
+    EXPECT_NO_THROW(static_cast<void>(OrderId::parse(original.value())));
+    static_assert(std::is_copy_constructible_v<OrderId>);
+    static_assert(std::is_copy_assignable_v<OrderId>);
 }
 
 TEST(Identifiers, AllSevenTypesParseAndPreserveValue) {

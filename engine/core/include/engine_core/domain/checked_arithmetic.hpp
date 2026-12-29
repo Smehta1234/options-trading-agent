@@ -5,10 +5,10 @@
 //
 // Project-wide error mapping (documented in docs/DEVELOPMENT.md):
 //   std::invalid_argument — malformed input (bad strings, mixed-currency
-//                           ordering, invalid conversion rate/pair/metadata).
+//                           ordering, invalid conversion pair/metadata).
 //   std::domain_error     — value outside a type's domain (negative
 //                           Price/Quantity, quantity underflow, non-positive
-//                           divisor).
+//                           divisor, unknown currency or rounding-mode enum).
 //   std::overflow_error   — arithmetic result not representable in int64.
 //
 // No signed-integer operation here can invoke undefined behaviour: every
@@ -16,11 +16,19 @@
 // guarded by compiler overflow builtins before the operation happens. A failed
 // operation throws; it never returns a misleading zero or partial result.
 
+#include <concepts>
 #include <cstdint>
 #include <limits>
 #include <stdexcept>
 
 namespace agota {
+
+// The only integer types accepted by public financial APIs: signed and no
+// wider than int64. Rejected at compile time: unsigned integers (a value like
+// uint64max would wrap to -1 in a signed field), bool, floating point, and
+// 128-bit types (silent narrowing). Smaller signed types widen exactly.
+template <typename T>
+concept FinancialInteger = std::signed_integral<T> && (sizeof(T) <= sizeof(std::int64_t));
 
 // The one rounding policy for every precision-losing domain operation. The
 // mode is always an explicit argument; accounting examples use kNearestTiesEven
@@ -31,6 +39,27 @@ enum class RoundingMode : std::uint8_t {
     kCeiling,         // toward positive infinity
     kNearestTiesEven  // nearest; exact halves round to the even neighbour
 };
+
+// Single centralized mode validity check: values outside the defined enum
+// range (reachable only via a cast) are rejected everywhere a mode is accepted,
+// including exact-value and early-return paths.
+[[nodiscard]] constexpr auto rounding_mode_is_valid(RoundingMode mode) -> bool {
+    switch (mode) {
+        case RoundingMode::kTowardZero:
+        case RoundingMode::kFloor:
+        case RoundingMode::kCeiling:
+        case RoundingMode::kNearestTiesEven:
+            return true;
+    }
+    return false;
+}
+
+[[nodiscard]] constexpr auto require_valid_rounding_mode(RoundingMode mode) -> RoundingMode {
+    if (!rounding_mode_is_valid(mode)) {
+        throw std::domain_error("unknown rounding mode");
+    }
+    return mode;
+}
 
 namespace detail {
 
@@ -86,42 +115,52 @@ inline constexpr WideInt kWideMin = -kWideMax - 1;
 
 }  // namespace detail
 
-[[nodiscard]] inline auto checked_add(std::int64_t a, std::int64_t b) -> std::int64_t {
+template <FinancialInteger A, FinancialInteger B>
+[[nodiscard]] inline auto checked_add(A a, B b) -> std::int64_t {
     std::int64_t result = 0;
-    if (__builtin_add_overflow(a, b, &result)) {
+    if (__builtin_add_overflow(static_cast<std::int64_t>(a), static_cast<std::int64_t>(b),
+                               &result)) {
         throw std::overflow_error("checked_add: int64 overflow");
     }
     return result;
 }
 
-[[nodiscard]] inline auto checked_sub(std::int64_t a, std::int64_t b) -> std::int64_t {
+template <FinancialInteger A, FinancialInteger B>
+[[nodiscard]] inline auto checked_sub(A a, B b) -> std::int64_t {
     std::int64_t result = 0;
-    if (__builtin_sub_overflow(a, b, &result)) {
+    if (__builtin_sub_overflow(static_cast<std::int64_t>(a), static_cast<std::int64_t>(b),
+                               &result)) {
         throw std::overflow_error("checked_sub: int64 overflow");
     }
     return result;
 }
 
-[[nodiscard]] inline auto checked_neg(std::int64_t a) -> std::int64_t {
+template <FinancialInteger T>
+[[nodiscard]] inline auto checked_neg(T a) -> std::int64_t {
     std::int64_t result = 0;
-    if (__builtin_sub_overflow(std::int64_t{0}, a, &result)) {
+    if (__builtin_sub_overflow(std::int64_t{0}, static_cast<std::int64_t>(a), &result)) {
         throw std::overflow_error("checked_neg: int64 overflow");
     }
     return result;
 }
 
-[[nodiscard]] inline auto checked_mul(std::int64_t a, std::int64_t b) -> std::int64_t {
+template <FinancialInteger A, FinancialInteger B>
+[[nodiscard]] inline auto checked_mul(A a, B b) -> std::int64_t {
     std::int64_t result = 0;
-    if (__builtin_mul_overflow(a, b, &result)) {
+    if (__builtin_mul_overflow(static_cast<std::int64_t>(a), static_cast<std::int64_t>(b),
+                               &result)) {
         throw std::overflow_error("checked_mul: int64 overflow");
     }
     return result;
 }
 
 // Divide num by den with the selected rounding mode. One rounding point for
-// every precision-losing domain operation; den must be positive.
+// every precision-losing domain operation; den must be positive. Safe across
+// the entire wide domain: the ties-even comparison never doubles the remainder
+// (remainder * 2 would overflow 128 bits near +/-2^127).
 [[nodiscard]] inline auto round_div_wide(detail::WideInt num, detail::WideInt den,
                                          RoundingMode mode) -> detail::WideInt {
+    static_cast<void>(require_valid_rounding_mode(mode));
     if (den <= 0) {
         throw std::domain_error("round_div_wide: divisor must be positive");
     }
@@ -141,11 +180,19 @@ inline constexpr WideInt kWideMin = -kWideMax - 1;
             }
             break;
         case RoundingMode::kNearestTiesEven: {
-            const detail::WideInt twice = remainder * 2;  // |remainder| < |den|: no overflow
-            if (twice > den || (twice == den && (quotient & 1) != 0)) {
-                ++quotient;
-            } else if (twice < -den || (twice == -den && (quotient & 1) != 0)) {
-                --quotient;
+            // Compare |remainder| against den - |remainder| instead of doubling
+            // the remainder: remainder * 2 can overflow 128 bits when |den| is
+            // near 2^127. |remainder| < den (den > 0), so |remainder| >= 0 and
+            // den - |remainder| >= 1 — no overflow on either side. Ties round
+            // to the even neighbour, symmetrically for either sign.
+            const detail::WideInt magnitude = remainder < 0 ? -remainder : remainder;
+            const detail::WideInt complement = den - magnitude;
+            if (magnitude > complement || (magnitude == complement && (quotient & 1) != 0)) {
+                if (remainder > 0) {
+                    ++quotient;
+                } else {
+                    --quotient;
+                }
             }
             break;
         }
@@ -155,16 +202,19 @@ inline constexpr WideInt kWideMin = -kWideMax - 1;
 
 // int64 convenience wrapper; throws std::overflow_error if the rounded result
 // is unrepresentable.
-[[nodiscard]] inline auto round_div(std::int64_t num, std::int64_t den, RoundingMode mode)
-    -> std::int64_t {
+template <FinancialInteger N, FinancialInteger D>
+[[nodiscard]] inline auto round_div(N num, D den, RoundingMode mode) -> std::int64_t {
     return detail::checked_narrow(
         round_div_wide(static_cast<detail::WideInt>(num), static_cast<detail::WideInt>(den), mode));
 }
 
 // Rescale a fixed-point value from 10^-from_scale to 10^-to_scale units,
-// rounding exactly once when narrowing. Throws on overflow or invalid scales.
+// rounding exactly once when narrowing. Validates the rounding mode on every
+// path (including the exact same-scale early return). Throws on overflow or
+// invalid scales.
 [[nodiscard]] inline auto rescale_pow10_wide(detail::WideInt value, int from_scale, int to_scale,
                                              RoundingMode mode) -> detail::WideInt {
+    static_cast<void>(require_valid_rounding_mode(mode));
     if (from_scale < 0 || to_scale < 0 || from_scale > 38 || to_scale > 38) {
         throw std::domain_error("rescale_pow10_wide: scales out of range");
     }
@@ -178,8 +228,9 @@ inline constexpr WideInt kWideMin = -kWideMax - 1;
 }
 
 // int64 convenience wrapper around rescale_pow10_wide.
-[[nodiscard]] inline auto rescale_pow10(std::int64_t value, int from_scale, int to_scale,
-                                        RoundingMode mode) -> std::int64_t {
+template <FinancialInteger V>
+[[nodiscard]] inline auto rescale_pow10(V value, int from_scale, int to_scale, RoundingMode mode)
+    -> std::int64_t {
     return detail::checked_narrow(
         rescale_pow10_wide(static_cast<detail::WideInt>(value), from_scale, to_scale, mode));
 }

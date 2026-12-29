@@ -9,12 +9,16 @@
 #include <concepts>
 #include <cstdint>
 
+#include "engine_core/domain/checked_arithmetic.hpp"
+
 namespace agota {
 
 class Timestamp {
 public:
-    explicit constexpr Timestamp(std::int64_t epoch_nanoseconds)
-        : epoch_nanoseconds_(epoch_nanoseconds) {}
+    // Signed integer nanoseconds; unsigned, bool, floating-point and 128-bit
+    // arguments are rejected at compile time (FinancialInteger).
+    template <FinancialInteger T>
+    explicit constexpr Timestamp(T epoch_nanoseconds) : epoch_nanoseconds_(epoch_nanoseconds) {}
 
     // Floating-point construction is rejected at compile time (the constrained
     // template keeps integer literals unambiguous).

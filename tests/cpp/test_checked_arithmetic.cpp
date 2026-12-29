@@ -11,6 +11,7 @@
 #include <limits>
 #include <random>
 #include <stdexcept>
+#include <type_traits>
 
 namespace {
 
@@ -226,4 +227,66 @@ TEST(CheckedArithmeticProperties, SmallRangeOpsMatchPlainInt64) {
         EXPECT_EQ(checked_sub(checked_add(a, b), b), a);
         EXPECT_EQ(checked_neg(checked_neg(a)), a);
     }
+}
+
+TEST(RoundDivWide, ExtremesStayOverflowFreeAndCorrect) {
+    using agota::detail::kWideMax;
+    using agota::detail::kWideMin;
+    // Regression (review R2): remainder * 2 previously overflowed 128 bits on
+    // operands like (kWideMax - 1) / kWideMax. Independent goldens: the ratio
+    // is just under 1 and above 1/2, so nearest rounds away from zero to +/-1.
+    EXPECT_EQ(round_div_wide(kWideMax - 1, kWideMax, RoundingMode::kNearestTiesEven), 1);
+    EXPECT_EQ(round_div_wide(-(kWideMax - 1), kWideMax, RoundingMode::kNearestTiesEven), -1);
+    EXPECT_EQ(round_div_wide(kWideMax, kWideMax, RoundingMode::kNearestTiesEven), 1);
+    EXPECT_EQ(round_div_wide(kWideMin, kWideMax, RoundingMode::kNearestTiesEven), -1);
+    // Exact ties at the extremes: quotients 2^126 (odd predecessor) and
+    // 2^126 - 2 (even), plus the negative mirrors. Independently computed.
+    const agota::detail::WideInt tie_up = kWideMax / 2 + 1;      // 2^126
+    const agota::detail::WideInt tie_down = (kWideMax - 2) / 2;  // 2^126 - 2
+    EXPECT_EQ(round_div_wide(kWideMax, 2, RoundingMode::kNearestTiesEven), tie_up);
+    EXPECT_EQ(round_div_wide(kWideMax - 2, 2, RoundingMode::kNearestTiesEven), tie_down);
+    EXPECT_EQ(round_div_wide(kWideMin + 1, 2, RoundingMode::kNearestTiesEven), -tie_up);
+    EXPECT_EQ(round_div_wide(kWideMin, 2, RoundingMode::kNearestTiesEven), -tie_up);
+    // Directional modes on the widest operands.
+    EXPECT_EQ(round_div_wide(kWideMin, kWideMax, RoundingMode::kFloor), -2);
+    EXPECT_EQ(round_div_wide(kWideMin, kWideMax, RoundingMode::kCeiling), -1);
+    EXPECT_EQ(round_div_wide(kWideMin + 1, 2, RoundingMode::kFloor), -tie_up);
+    EXPECT_EQ(round_div_wide(kWideMin + 1, 2, RoundingMode::kCeiling), -kWideMax / 2);
+    EXPECT_EQ(round_div_wide(kWideMax, kWideMax, RoundingMode::kTowardZero), 1);
+}
+
+namespace {
+// Detection helper: is checked_add(A, B) a valid call? (compile-time only)
+template <typename A, typename B, typename = void>
+struct addable : std::false_type {};
+template <typename A, typename B>
+struct addable<A, B, std::void_t<decltype(checked_add(std::declval<A>(), std::declval<B>()))>>
+    : std::true_type {};
+}  // namespace
+
+TEST(FinancialInteger, UnsupportedTypesAreRejectedAtCompileTime) {
+    // Unsigned (wrap risk), bool, floating point and 128-bit (narrowing) are
+    // rejected; any signed standard-width integer is accepted, including
+    // mixed widths in one call.
+    static_assert(!addable<std::uint64_t, std::uint64_t>::value);
+    static_assert(!addable<unsigned int, int>::value);
+    static_assert(!addable<bool, bool>::value);
+    static_assert(!addable<double, double>::value);
+    static_assert(!addable<agota::detail::WideInt, agota::detail::WideInt>::value);
+    static_assert(addable<int, std::int64_t>::value);
+    static_assert(addable<std::int8_t, std::int32_t>::value);
+    SUCCEED();
+}
+
+TEST(RoundingMode, InvalidEnumValuesAreRejectedOnEveryPath) {
+    const auto invalid = static_cast<RoundingMode>(255);
+    EXPECT_FALSE(agota::rounding_mode_is_valid(invalid));
+    EXPECT_TRUE(agota::rounding_mode_is_valid(RoundingMode::kNearestTiesEven));
+    EXPECT_THROW(static_cast<void>(round_div(3, 2, invalid)), std::domain_error);
+    EXPECT_THROW(static_cast<void>(round_div_wide(3, 2, invalid)), std::domain_error);
+    // The exact same-scale rescale has an early return — the mode is still
+    // validated there (review R4).
+    EXPECT_THROW(static_cast<void>(rescale_pow10(5, 2, 2, invalid)), std::domain_error);
+    EXPECT_THROW(static_cast<void>(rescale_pow10(1005, 3, 2, invalid)), std::domain_error);
+    EXPECT_THROW(static_cast<void>(rescale_pow10_wide(5, 2, 2, invalid)), std::domain_error);
 }

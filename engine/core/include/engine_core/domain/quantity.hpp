@@ -10,8 +10,11 @@
 #include <concepts>
 #include <cstdint>
 #include <stdexcept>
+#include <string>
+#include <string_view>
 
 #include "engine_core/domain/checked_arithmetic.hpp"
+#include "engine_core/domain/detail/fixed_point_format.hpp"
 
 namespace agota {
 
@@ -19,8 +22,11 @@ class Quantity {
 public:
     static constexpr int kScalePow10 = 6;  // six decimal places
 
-    explicit Quantity(std::int64_t units) : units_(units) {
-        if (units < 0) {
+    // Signed integer units; unsigned, bool, floating-point and 128-bit
+    // arguments are rejected at compile time (FinancialInteger).
+    template <FinancialInteger T>
+    explicit Quantity(T units) : units_(units) {
+        if (units_ < 0) {
             throw std::domain_error("quantity cannot be negative");
         }
     }
@@ -45,8 +51,11 @@ public:
         return Quantity(units_ - rhs.units_);
     }
 
-    // Deterministic, locale-independent rendering: "2.000000".
-    [[nodiscard]] auto to_string() const -> std::string;
+    // Deterministic, locale-independent rendering: "2.000000". Implemented
+    // with the shared fixed-point formatter.
+    [[nodiscard]] auto to_string() const -> std::string {
+        return detail::format_fixed(units_, kScalePow10, std::string_view{});
+    }
 
     friend auto operator==(const Quantity&, const Quantity&) -> bool = default;
     friend auto operator<=>(const Quantity&, const Quantity&) -> std::strong_ordering = default;

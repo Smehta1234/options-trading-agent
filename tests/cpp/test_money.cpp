@@ -25,6 +25,16 @@ using agota::Money;
 
 }  // namespace
 
+TEST(CurrencyCode, InvalidEnumValuesAreRejectedCentrally) {
+    const auto invalid = static_cast<CurrencyCode>(255);
+    EXPECT_FALSE(agota::currency_is_valid(invalid));
+    EXPECT_TRUE(agota::currency_is_valid(CurrencyCode::INR));
+    EXPECT_THROW(static_cast<void>(agota::minor_unit_scale_pow10(invalid)), std::domain_error);
+    // Valid lookups remain compile-time evaluable.
+    static_assert(agota::minor_unit_scale_pow10(CurrencyCode::INR) == 2);
+    static_assert(agota::minor_unit_scale_pow10(CurrencyCode::USD) == 2);
+}
+
 TEST(CurrencyCode, ParsesExactSupportedCodesOnly) {
     EXPECT_EQ(agota::parse_currency("INR"), CurrencyCode::INR);
     EXPECT_EQ(agota::parse_currency("USD"), CurrencyCode::USD);
@@ -37,7 +47,7 @@ TEST(CurrencyCode, ParsesExactSupportedCodesOnly) {
     // Scales are defined centrally: two decimals for both INR and USD.
     EXPECT_EQ(agota::minor_unit_scale_pow10(CurrencyCode::INR), 2);
     EXPECT_EQ(agota::minor_unit_scale_pow10(CurrencyCode::USD), 2);
-    }
+}
 
 TEST(Money, GoldenArithmetic) {
     // INR 100.25 + INR 50.75 = INR 151.00 (directive golden).
@@ -95,6 +105,31 @@ TEST(Money, OverflowFailsExplicitlyNeverSilently) {
     EXPECT_THROW(static_cast<void>(usd_min.subtract(one)), std::overflow_error);
     EXPECT_THROW(static_cast<void>(usd_min.negate()), std::overflow_error);
     EXPECT_EQ(usd_max.add(Money::zero(CurrencyCode::USD)), usd_max);
+}
+
+TEST(Money, InvalidCurrencyIsRejectedAtConstruction) {
+    const auto invalid = static_cast<CurrencyCode>(255);
+    EXPECT_THROW(Money(invalid, 100), std::domain_error);
+    EXPECT_THROW(static_cast<void>(Money::zero(invalid)), std::domain_error);
+    // Arithmetic can never see an invalid currency: nothing constructs one.
+    const Money valid(CurrencyCode::USD, 100);
+    EXPECT_NO_THROW(static_cast<void>(valid.add(Money(CurrencyCode::USD, 1))));
+}
+
+TEST(Money, UnsignedBoolAndWideAmountsAreRejectedAtCompileTime) {
+    static_assert(!std::is_constructible_v<Money, CurrencyCode, unsigned int>);
+    static_assert(!std::is_constructible_v<Money, CurrencyCode, std::uint64_t>);
+    static_assert(!std::is_constructible_v<Money, CurrencyCode, bool>);
+    static_assert(!std::is_constructible_v<Money, CurrencyCode, agota::detail::WideInt>);
+    static_assert(std::is_constructible_v<Money, CurrencyCode, int>);
+    static_assert(std::is_constructible_v<Money, CurrencyCode, std::int64_t>);
+    SUCCEED();
+}
+
+TEST(Money, SmallerSignedAmountsWidenExactly) {
+    EXPECT_EQ(Money(CurrencyCode::USD, std::int8_t{-5}).minor_units(), -5);
+    EXPECT_EQ(Money(CurrencyCode::USD, std::int16_t{1234}).minor_units(), 1234);
+    EXPECT_EQ(Money(CurrencyCode::USD, std::int32_t{-100000}).minor_units(), -100000);
 }
 
 TEST(Money, FloatingPointConstructionIsRejectedAtCompileTime) {
