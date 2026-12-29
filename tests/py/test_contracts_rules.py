@@ -7,14 +7,14 @@ test_cross_language.py) pin the shared semantics.
 
 from __future__ import annotations
 
+from typing import Any, cast
+
 import pytest
 from agota.contracts.v1 import critical_pb2 as crit_pb
 from agota.contracts.v1 import envelope_pb2 as env_pb
 from agota.contracts.v1 import events_pb2 as ev_pb
 from agota.contracts.v1 import financial_types_pb2 as fin_pb
 from agota.contracts.v1 import telemetry_pb2 as tele_pb
-
-from typing import Any, cast
 
 from agota_contracts.validation import (
     ValidationResult,
